@@ -35,7 +35,9 @@ From then on it starts on its own every time you log in.
 
 Hover for the last-post time and today's count. Left-click for a small panel with the same plus any
 error, and a link straight to the dashboard where the real spend and savings numbers live. Right-click
-for the menu: pause and resume, open the dashboard, open or clear the logs, settings, and quit.
+for the menu: pause and resume, open the dashboard, open or clear the logs, settings, check for
+updates, and quit. If you only use the local router and haven't connected OmnisVigil, there's nothing
+being collected, so the collection lines and "Pause" don't show.
 
 The tray shows liveness only, on purpose. The full analytics belong in the dashboard, which already
 does them well, so there's no second copy to drift out of step. The one exception is the cache-hygiene
@@ -122,6 +124,21 @@ the tray offers to capture one first. Skip that and the router still runs, and r
 The router listens on `127.0.0.1:8787` by default. "Router settings…" changes the port if 8787
 clashes with something else. A change restarts the router and re-points every connected app to the
 new address.
+
+## Updates
+
+A minute after it starts, and once a day after that, the tray asks GitHub for the latest release. That's
+one anonymous request to the public releases API, and nothing about you or your traffic goes with it.
+When there's a newer version you get a notification, a line at the top of the popup and an
+"Update to x.y.z…" item in the menu. "Check for updates…" in the menu asks straight away.
+
+Say yes and it downloads the new MSI, checks it against the SHA-256 that GitHub publishes for the file
+(a mismatch gets deleted, never run), and starts the installer. The installer closes the tray and the
+router, upgrades in place, then offers to start it again. Settings, keys and connected apps are left
+alone. Cancel the installer and you're still on the version you had.
+
+That only works for the copy the MSI (or winget) installed. A zip or a local build just gets pointed
+at the release page.
 
 ## Where things live
 

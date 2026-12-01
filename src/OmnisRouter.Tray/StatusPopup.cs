@@ -31,6 +31,7 @@ internal sealed class StatusPopup : Form
     private readonly Label _cacheRecovered;
     private readonly Label _cacheBasis;
     private readonly LinkLabel _vigilNudge;
+    private readonly LinkLabel _update;
     private readonly Label _fixLabel;
     private readonly CheckBox _fixLine;
     private readonly CheckBox _fixTrailing;
@@ -44,6 +45,10 @@ internal sealed class StatusPopup : Form
     /// wires this to the router's fixes endpoint. Null until wired. Not a designer-serialised property.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public Action<IReadOnlyList<string>>? FixesChanged { get; set; }
+
+    /// <summary>Raised when the user clicks the "update available" line. The tray offers the update.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Action? UpdateRequested { get; set; }
 
     public StatusPopup()
     {
@@ -74,6 +79,18 @@ internal sealed class StatusPopup : Form
         close.Click += (_, _) => Hide();
         header.Controls.Add(title, 0, 0);
         header.Controls.Add(close, 1, 0);
+
+        // Right under the title, only while a newer release is out (the tray's update check sets it).
+        _update = new LinkLabel
+        {
+            AutoSize = true,
+            MaximumSize = new Size(FixedWidth - 28, 0),
+            LinkColor = Color.FromArgb(88, 166, 255),
+            ActiveLinkColor = Color.FromArgb(88, 166, 255),
+            Margin = new Padding(0, 0, 0, 6),
+            Visible = false,
+        };
+        _update.LinkClicked += (_, _) => UpdateRequested?.Invoke();
 
         _mode = MakeLine();
         _mode.Font = new Font(Font, FontStyle.Bold);
@@ -142,6 +159,7 @@ internal sealed class StatusPopup : Form
         dashboard.LinkClicked += (_, _) => OpenDashboard();
 
         AddRow(header);
+        AddRow(_update);
         AddRow(_mode);
         AddRow(_state);
         AddRow(_lastPosted);
@@ -281,10 +299,10 @@ internal sealed class StatusPopup : Form
         _layout.Controls.Add(control, 0, _layout.RowStyles.Count - 1);
     }
 
-    public void ShowAt(CollectionStatus status, RouterStatus router, string endpoint, bool hasProviderKeys, int connectedClients)
+    public void ShowAt(CollectionStatus status, RouterStatus router, string endpoint, bool hasProviderKeys, int connectedClients, bool collecting)
     {
         _endpoint = endpoint;
-        Update(status, router, hasProviderKeys, connectedClients);
+        Update(status, router, hasProviderKeys, connectedClients, collecting);
 
         var area = Screen.GetWorkingArea(Cursor.Position);
         Location = new Point(area.Right - Width - 12, area.Bottom - Height - 12);
@@ -293,7 +311,7 @@ internal sealed class StatusPopup : Form
         Activate();
     }
 
-    public void Toggle(CollectionStatus status, RouterStatus router, string endpoint, bool hasProviderKeys, int connectedClients)
+    public void Toggle(CollectionStatus status, RouterStatus router, string endpoint, bool hasProviderKeys, int connectedClients, bool collecting)
     {
         if (Visible)
         {
@@ -301,11 +319,14 @@ internal sealed class StatusPopup : Form
         }
         else
         {
-            ShowAt(status, router, endpoint, hasProviderKeys, connectedClients);
+            ShowAt(status, router, endpoint, hasProviderKeys, connectedClients, collecting);
         }
     }
 
-    public void Update(CollectionStatus status, RouterStatus router, bool hasProviderKeys, int connectedClients)
+    /// <param name="collecting">Whether the OmnisVigil collector is set up. When it isn't, the collector's
+    /// rows (state, last posted, today's receipts) are hidden: "Idle, not yet, 0 receipts" on a
+    /// routing-only install reads as if the router were broken.</param>
+    public void Update(CollectionStatus status, RouterStatus router, bool hasProviderKeys, int connectedClients, bool collecting)
     {
         _mode.Text = RouterStatusText.ModeLine(status.State, router, hasProviderKeys, connectedClients);
         _mode.ForeColor = router.State == RouterProcessState.Error ? Amber : ForeColor;
@@ -313,7 +334,16 @@ internal sealed class StatusPopup : Form
         _state.ForeColor = status.State == CollectState.Error ? Amber : ForeColor;
         _lastPosted.Text = StatusFormat.LastPostedLine(status);
         _today.Text = StatusFormat.TodayLine(status);
+        _state.Visible = _lastPosted.Visible = _today.Visible = collecting;
 
+        ResizeToContent();
+    }
+
+    /// <summary>Show (or, with null, hide) the "update available" line. Clicking it raises <see cref="UpdateRequested"/>.</summary>
+    public void SetUpdateAvailable(string? version)
+    {
+        _update.Text = version is null ? string.Empty : $"OmnisRouter {version} is out. Update now →";
+        _update.Visible = version is not null;
         ResizeToContent();
     }
 

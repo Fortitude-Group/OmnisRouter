@@ -21,6 +21,8 @@ internal sealed class TrayContext : ApplicationContext
     private readonly ToolStripMenuItem _pauseResume;
     private readonly ToolStripMenuItem _routerToggle;
     private readonly ToolStripMenuItem _getVigil;
+    private readonly ToolStripMenuItem _checkUpdates;
+    private readonly System.Windows.Forms.Timer _updateTimer;
     private readonly StatusPopup _popup;
     private readonly RollingFileLog _log;
     private readonly RouterController _router;
@@ -45,11 +47,21 @@ internal sealed class TrayContext : ApplicationContext
     private RegisteredWaitHandle? _showRegistration;
     private bool _disposed;
 
+    // The update check (one anonymous GET of the latest GitHub release a minute after start, then daily).
+    // Downloads get a long timeout because the MSI bundles the router and its embedder model.
+    private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromMinutes(10) };
+    private static readonly TimeSpan FirstUpdateCheck = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan UpdateCheckInterval = TimeSpan.FromHours(24);
+    private ReleaseInfo? _availableUpdate;
+    private Version? _notifiedUpdate;
+    private bool _updating;
+
     public TrayContext()
     {
         _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
         _popup = new StatusPopup();
         _popup.FixesChanged = OnFixesChanged;
+        _popup.UpdateRequested = OfferUpdate;
         _router = new RouterController(_ui, BuildReportEnvironment);
         _router.StatusChanged += (_, status) => OnRouterStatusChanged(status);
 
@@ -73,10 +85,13 @@ internal sealed class TrayContext : ApplicationContext
         menu.Items.Add(new ToolStripMenuItem("Router settings…", null, (_, _) => OnRouterSettings()));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("Settings…", null, (_, _) => OnSettings()));
+        _checkUpdates = new ToolStripMenuItem("Check for updates…", null, (_, _) => OnCheckUpdatesClicked());
+        menu.Items.Add(_checkUpdates);
         menu.Items.Add(new ToolStripMenuItem("Quit", null, (_, _) => Quit()));
         menu.Opening += (_, _) =>
         {
             _pauseResume.Text = _engine?.Status.State == CollectState.Paused ? "Resume" : "Pause";
+            _pauseResume.Visible = VigilConnected;   // nothing to pause when nothing is being collected
             _routerToggle.Checked = _router.Enabled;
             _getVigil.Visible = !VigilConnected;
             _routerToggle.Text = _router.Status.State switch
@@ -99,7 +114,7 @@ internal sealed class TrayContext : ApplicationContext
         {
             if (e.Button == MouseButtons.Left)
             {
-                _popup.Toggle(_last, _lastRouter, _config?.Endpoint ?? CollectConfig.DefaultEndpoint, RoutingHasKeys, ConnectedClientCount);
+                _popup.Toggle(_last, _lastRouter, _config?.Endpoint ?? CollectConfig.DefaultEndpoint, RoutingHasKeys, ConnectedClientCount, VigilConnected);
             }
         };
 
@@ -122,6 +137,152 @@ internal sealed class TrayContext : ApplicationContext
 
         // US1 scenario 4: come back in the same on/off state the proxy was in at last quit.
         RestoreRouterAtStartup();
+
+        // Look for a newer release a minute after start, then once a day. An unstamped local build
+        // (0.0.0) never checks by itself; "Check for updates…" still works there.
+        _notify.BalloonTipClicked += (_, _) => OfferUpdate();
+        _updateTimer = new System.Windows.Forms.Timer { Interval = (int)FirstUpdateCheck.TotalMilliseconds };
+        _updateTimer.Tick += async (_, _) =>
+        {
+            _updateTimer.Interval = (int)UpdateCheckInterval.TotalMilliseconds;
+            await CheckForUpdatesAsync(manual: false);
+        };
+        if (!UpdateCheck.IsDevBuild(AppVersion.Display))
+        {
+            _updateTimer.Start();
+        }
+    }
+
+    private async void OnCheckUpdatesClicked()
+    {
+        if (_availableUpdate is not null)
+        {
+            OfferUpdate();
+            return;
+        }
+
+        await CheckForUpdatesAsync(manual: true);
+    }
+
+    // Ask GitHub for the latest release. When it's newer, light up the popup line and the menu item, and
+    // (once per version, on the automatic check) show a notification. A manual check always answers.
+    private async Task CheckForUpdatesAsync(bool manual)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var latest = await UpdateCheck.GetLatestAsync(UpdateHttp, AppVersion.Display, cts.Token);
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (latest is null)
+        {
+            _log.Info("update check: no answer from GitHub");
+            if (manual)
+            {
+                MessageBox.Show("Couldn't reach GitHub to check for updates. Try again in a bit.", "OmnisRouter", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+
+            return;
+        }
+
+        if (!UpdateCheck.IsNewer(latest, AppVersion.Display))
+        {
+            _log.Info($"update check: up to date ({AppVersion.Display}, latest {latest.Tag})");
+            if (manual)
+            {
+                MessageBox.Show($"You're on the latest version ({AppVersion.Display}).", "OmnisRouter", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+
+            return;
+        }
+
+        _log.Info($"update check: {latest.Tag} is available (running {AppVersion.Display})");
+        _availableUpdate = latest;
+        var shown = latest.Version.ToString(3);
+        _checkUpdates.Text = $"Update to {shown}…";
+        _popup.SetUpdateAvailable(shown);
+
+        if (manual)
+        {
+            OfferUpdate();
+        }
+        else if (_notifiedUpdate != latest.Version)
+        {
+            _notifiedUpdate = latest.Version;
+            _notify.ShowBalloonTip(10_000, $"OmnisRouter {shown} is out", "Click here, or use \"Update\" in the tray menu, to install it.", ToolTipIcon.Info);
+        }
+    }
+
+    // Offer the available update. From the MSI's own install folder: download the new MSI, check its
+    // SHA-256 against the one GitHub published, and run it. The installer closes the tray and router,
+    // upgrades in place and offers to start it again; cancelling leaves this version running. Any other
+    // build (zip, dev) can't be upgraded in place, so it gets the release page instead.
+    private async void OfferUpdate()
+    {
+        var release = _availableUpdate;
+        if (release is null || _updating)
+        {
+            return;
+        }
+
+        var shown = release.Version.ToString(3);
+        if (!UpdateCheck.IsMsiInstall(Environment.ProcessPath, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)))
+        {
+            if (MessageBox.Show(
+                    $"OmnisRouter {shown} is out (you have {AppVersion.Display}).\n\nThis copy wasn't installed with the "
+                        + "Windows installer, so it can't update itself. Open the release page?",
+                    "OmnisRouter update",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Information) == DialogResult.Yes)
+            {
+                OpenUrl(release.PageUrl);
+            }
+
+            return;
+        }
+
+        var answer = MessageBox.Show(
+            $"OmnisRouter {shown} is out (you have {AppVersion.Display}).\n\nDownload and install it now? The installer "
+                + "closes OmnisRouter while it updates, then offers to start it again. Your settings, keys and "
+                + "connected apps stay as they are.\n\nNo opens the release notes instead.",
+            "OmnisRouter update",
+            MessageBoxButtons.YesNoCancel,
+            MessageBoxIcon.Information);
+
+        if (answer == DialogResult.No)
+        {
+            OpenUrl(release.PageUrl);
+            return;
+        }
+
+        if (answer != DialogResult.Yes)
+        {
+            return;
+        }
+
+        _updating = true;
+        _checkUpdates.Text = $"Downloading {shown}…";
+        _checkUpdates.Enabled = false;
+        try
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "OmnisRouter-update");
+            var msi = await UpdateCheck.DownloadMsiAsync(UpdateHttp, release, dir);
+            _log.Info($"update: downloaded and verified {release.Tag}, starting the installer");
+            Process.Start(new ProcessStartInfo("msiexec.exe", $"/i \"{msi}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException
+                                       or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            _log.Error($"update failed: {ex.Message.Split('\n')[0]}");
+            MessageBox.Show($"The update didn't install: {ex.Message}\n\nYou can get it from the release page instead.", "OmnisRouter update", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            _updating = false;
+            _checkUpdates.Enabled = true;
+            _checkUpdates.Text = $"Update to {shown}…";
+        }
     }
 
     /// <summary>Watch the cross-instance event so a second launch surfaces this instance's popup (FR-005).</summary>
@@ -132,7 +293,7 @@ internal sealed class TrayContext : ApplicationContext
             {
                 if (!_disposed)
                 {
-                    _popup.ShowAt(_last, _lastRouter, _config?.Endpoint ?? CollectConfig.DefaultEndpoint, RoutingHasKeys, ConnectedClientCount);
+                    _popup.ShowAt(_last, _lastRouter, _config?.Endpoint ?? CollectConfig.DefaultEndpoint, RoutingHasKeys, ConnectedClientCount, VigilConnected);
                 }
             }, null),
             state: null,
@@ -279,10 +440,10 @@ internal sealed class TrayContext : ApplicationContext
     private void RefreshDisplay()
     {
         _notify.Icon = TrayIcons.For(_last.State, _lastRouter.State);
-        _notify.Text = Truncate(StatusFormat.Tooltip(_last) + RouterStatusText.TooltipSuffix(_lastRouter.State, RoutingHasKeys, ConnectedClientCount));
+        _notify.Text = Truncate(StatusFormat.Tooltip(_last, VigilConnected) + RouterStatusText.TooltipSuffix(_lastRouter.State, RoutingHasKeys, ConnectedClientCount));
         if (_popup.Visible)
         {
-            _popup.Update(_last, _lastRouter, RoutingHasKeys, ConnectedClientCount);
+            _popup.Update(_last, _lastRouter, RoutingHasKeys, ConnectedClientCount, VigilConnected);
             RefreshCacheHygiene();
         }
     }
@@ -651,6 +812,7 @@ internal sealed class TrayContext : ApplicationContext
             _disposed = true;
             _cts.Cancel();
             _showRegistration?.Unregister(null);
+            _updateTimer.Dispose();
             _notify.Dispose();
             _popup.Dispose();
             _sink?.Dispose();

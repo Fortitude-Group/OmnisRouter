@@ -23,6 +23,13 @@ public class StatusFormattingTests
     }
 
     [Fact]
+    public void Tooltip_is_just_the_name_when_nothing_is_being_collected()
+    {
+        Assert.Equal("OmnisRouter", StatusFormat.Tooltip(Status(CollectState.Idle), collecting: false));
+        Assert.Equal("OmnisRouter · watching · 0 today", StatusFormat.Tooltip(Status(CollectState.Watching), collecting: true));
+    }
+
+    [Fact]
     public void Tooltip_reflects_paused_and_error()
     {
         Assert.Equal("OmnisRouter · paused", StatusFormat.Tooltip(Status(CollectState.Paused)));

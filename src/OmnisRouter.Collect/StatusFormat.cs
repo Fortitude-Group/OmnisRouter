@@ -21,6 +21,12 @@ public static class StatusFormat
         _ => $"{Name} · last posted {LocalTime(s.LastPostUtc, "HH:mm")} · {N(s.TodayReceipts)} today",
     };
 
+    /// <summary>
+    /// The tooltip when the collector may not be set up. With no OmnisVigil key there is nothing being
+    /// collected, so it's just the name: "watching · 0 today" would read like something is broken.
+    /// </summary>
+    public static string Tooltip(CollectionStatus s, bool collecting) => collecting ? Tooltip(s) : Name;
+
     /// <summary>The popup's first line: what the engine is doing right now.</summary>
     public static string StateLine(CollectionStatus s) => s.State switch
     {
