@@ -1,5 +1,7 @@
 # OmnisRouter
 
+<img src="docs/images/tray-popup.png" align="right" width="268" alt="The OmnisRouter tray popup on Windows: routing through your own provider keys, 214 receipts today, £0.84 of avoidable cache waste and £2.37 recovered by the cache fixes, with the three fixes switched on">
+
 A self-hosted proxy that sends each LLM request to the cheapest model that can actually do it, and
 hands you a receipt saying why.
 
