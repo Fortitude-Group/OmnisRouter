@@ -125,8 +125,8 @@ dashboard I build on top of the receipts: spend by project, team and model, what
 you, and budget caps and a kill switch that the router enforces. It only ever gets the receipt
 numbers (model, token counts, cost), never a prompt or a reply. Free for one person, paid for a team.
 
-[Sign up](https://app.omnisvigil.com/signup?utm_source=omnisrouter&utm_medium=readme) and you get a
-project key. Then give the router the key and restart it:
+[See a real dashboard first](https://omnisvigil.fortitude-omnis.group/sample/?utm_source=omnisrouter&utm_medium=readme),
+then sign up and you get a project key. Then give the router the key and restart it:
 
 ```bash
 OmnisVigil__Enabled=true
