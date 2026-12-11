@@ -81,6 +81,7 @@ internal sealed class TrayContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_routerToggle);
         menu.Items.Add(new ToolStripMenuItem("Provider keys…", null, (_, _) => OnProviderKeys()));
+        menu.Items.Add(new ToolStripMenuItem("Models…", null, (_, _) => OnModels()));
         menu.Items.Add(new ToolStripMenuItem("Connect an app…", null, (_, _) => OnConnectApp()));
         menu.Items.Add(new ToolStripMenuItem("Router settings…", null, (_, _) => OnRouterSettings()));
         menu.Items.Add(new ToolStripSeparator());
@@ -662,6 +663,13 @@ internal sealed class TrayContext : ApplicationContext
 
         // A key may have been added or removed, which changes whether the router can actually route.
         await _router.RefreshKeysAsync();
+    }
+
+    private void OnModels()
+    {
+        using var win = new ModelsWindow(_router);
+        win.ShowDialog();
+        RefreshCacheHygiene();   // re-reads the mapped-slots line while the popup is open
     }
 
     private void OnConnectApp()
