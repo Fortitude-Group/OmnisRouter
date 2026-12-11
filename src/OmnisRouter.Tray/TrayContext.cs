@@ -469,6 +469,7 @@ internal sealed class TrayContext : ApplicationContext
         else
         {
             _popup.SetCollectCacheHygiene(_last);
+            _popup.SetMappedSlots(null);
         }
     }
 
@@ -476,6 +477,7 @@ internal sealed class TrayContext : ApplicationContext
     {
         CacheHygieneSummaryInfo? summary = null;
         CacheFixStateInfo? fixes = null;
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? slots = null;
         try
         {
             summary = await client.GetCacheSummaryAsync().ConfigureAwait(false);
@@ -487,12 +489,23 @@ internal sealed class TrayContext : ApplicationContext
             fixes = null;
         }
 
+        // Slots in their own try so a failure here leaves the cache-hygiene line as it is.
+        try
+        {
+            slots = await client.GetSlotsAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            slots = null;
+        }
+
         _ui.Post(_ =>
         {
             if (!_disposed && _popup.Visible)
             {
                 _popup.SetCacheHygiene(summary, VigilConnected);
                 _popup.SetFixState(fixes);
+                _popup.SetMappedSlots(slots);
             }
         }, null);
     }
@@ -669,7 +682,7 @@ internal sealed class TrayContext : ApplicationContext
     {
         using var win = new ModelsWindow(_router);
         win.ShowDialog();
-        RefreshCacheHygiene();   // re-reads the mapped-slots line while the popup is open
+        RefreshCacheHygiene();   // no-op unless the popup is open; then it re-fetches the mapped-slots line
     }
 
     private void OnConnectApp()

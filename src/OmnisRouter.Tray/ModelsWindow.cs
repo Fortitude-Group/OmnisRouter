@@ -36,6 +36,10 @@ internal sealed class ModelsWindow : Form
     private readonly Button _drop;
     private readonly Button _saveSlots;
     private IReadOnlyList<ProviderInfo> _providerData = [];
+    private readonly CancellationTokenSource _cts = new();
+    private readonly SemaphoreSlim _reloadLock = new(1, 1);
+    private bool _busy;
+    private bool _dirty;
     private int _row;
 
     public ModelsWindow(RouterController router)
@@ -130,32 +134,45 @@ internal sealed class ModelsWindow : Form
         DialogChrome.Compose(this, DialogWidth, _grid, DialogChrome.ButtonBar(close, _saveSlots));
         CancelButton = close;
 
-        _addPreset.Click += async (_, _) => await AddPresetAsync();
-        _test.Click += async (_, _) => await TestAsync();
-        _refresh.Click += async (_, _) => await RefreshModelsAsync();
-        _remove.Click += async (_, _) => await RemoveAsync();
+        _addPreset.Click += async (_, _) => await RunAsync(AddPresetAsync);
+        _test.Click += async (_, _) => await RunAsync(TestAsync);
+        _refresh.Click += async (_, _) => await RunAsync(RefreshModelsAsync);
+        _remove.Click += async (_, _) => await RunAsync(RemoveAsync);
         _addToSlot.Click += (_, _) => AddToSlot();
         _up.Click += (_, _) => MoveSelected(-1);
         _down.Click += (_, _) => MoveSelected(+1);
         _drop.Click += (_, _) => Drop();
-        _saveSlots.Click += async (_, _) => await SaveSlotsAsync();
+        _saveSlots.Click += async (_, _) => await RunAsync(SaveSlotsAsync);
 
         _router.StatusChanged += OnStatusChanged;
-        FormClosed += (_, _) => _router.StatusChanged -= OnStatusChanged;
-        Load += async (_, _) => await ReloadAsync();
+        FormClosed += (_, _) =>
+        {
+            _router.StatusChanged -= OnStatusChanged;
+            _cts.Cancel();
+        };
+        Load += async (_, _) => await ReloadAsync(force: true);
         ApplyGate();
     }
 
     private bool IsReady => _router.ManagementClient is not null && _router.Status.State == RouterProcessState.Running;
 
-    private RouterManagementClient Client => _router.ManagementClient!;
+    private RouterManagementClient Client => _router.ManagementClient ?? throw new HttpRequestException("The router is not running.");
+
+    private CancellationToken Ct => _cts.Token;
+
+    private bool Gone => IsDisposed || Ct.IsCancellationRequested;
 
     private void OnStatusChanged(object? sender, RouterStatus status)
     {
+        if (Gone)
+        {
+            return;
+        }
+
         ApplyGate();
         if (status.State == RouterProcessState.Running)
         {
-            _ = ReloadAsync();
+            _ = ReloadAsync(force: false);
         }
     }
 
@@ -163,9 +180,15 @@ internal sealed class ModelsWindow : Form
     {
         var ready = IsReady;
         _notReady.Visible = !ready;
-        foreach (var c in new Control[] { _presetPicker, _presetKey, _addPreset, _providers, _test, _refresh, _remove, _slotPicker, _modelPicker, _addToSlot, _up, _down, _drop, _saveSlots })
+        foreach (var c in new Control[] { _presetPicker, _presetKey, _providers, _slotPicker, _modelPicker, _addToSlot, _up, _down, _drop })
         {
             c.Enabled = ready;
+        }
+
+        // These start a call, so they also stay off for as long as one is in flight.
+        foreach (var c in new Control[] { _addPreset, _test, _refresh, _remove, _saveSlots })
+        {
+            c.Enabled = ready && !_busy;
         }
 
         foreach (var list in _chains.Values)
@@ -174,20 +197,87 @@ internal sealed class ModelsWindow : Form
         }
     }
 
-    private async Task ReloadAsync()
+    private void Show(string text, Color colour)
     {
-        if (!IsReady)
+        _error.ForeColor = colour;
+        _error.Text = text;
+    }
+
+    private void ShowError(string text) => Show(text, Color.Firebrick);
+
+    private void ShowOk(string text) => Show(text, Color.SeaGreen);
+
+    private void ShowInfo(string text) => Show(text, Color.DimGray);
+
+    /// <summary>
+    /// Runs one user action: one at a time, buttons off for its length and back on in finally. A router
+    /// error, a timeout, or the form closing under it ends up in the message line, never on the UI thread.
+    /// </summary>
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_busy || Gone)
         {
             return;
         }
 
+        _busy = true;
+        ApplyGate();
+        ShowInfo("");
         try
         {
-            var presets = await Client.ListPresetsAsync().ConfigureAwait(true);
-            _providerData = await Client.ListProvidersAsync().ConfigureAwait(true);
-            var slots = await Client.GetSlotsAsync().ConfigureAwait(true);
+            await action().ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ObjectDisposedException)
+        {
+            if (!Gone)
+            {
+                ShowError(Describe(ex));
+            }
+        }
+        finally
+        {
+            _busy = false;
+            if (!Gone)
+            {
+                ApplyGate();
+            }
+        }
+    }
 
-            var added = _providerData.Select(p => p.Id).ToHashSet();
+    /// <summary>
+    /// Refills the pickers and lists from the router. Reloads queue behind each other rather than
+    /// overlapping. Unsaved slot edits survive a reload unless <paramref name="force"/> is set.
+    /// Returns false (with the reason on screen) when the reload failed.
+    /// </summary>
+    private async Task<bool> ReloadAsync(bool force)
+    {
+        if (!IsReady || Gone)
+        {
+            return false;
+        }
+
+        try
+        {
+            await _reloadLock.WaitAsync(Ct).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+
+        try
+        {
+            var client = Client;
+            var presets = await client.ListPresetsAsync(Ct).ConfigureAwait(true);
+            var providers = await client.ListProvidersAsync(Ct).ConfigureAwait(true);
+            var slots = await client.GetSlotsAsync(Ct).ConfigureAwait(true);
+            if (Gone)
+            {
+                return false;
+            }
+
+            _providerData = providers;
+            var added = providers.Select(p => p.Id).ToHashSet();
             _presetPicker.Items.Clear();
             foreach (var preset in presets.Where(p => !added.Contains(p.Id)))
             {
@@ -199,15 +289,16 @@ internal sealed class ModelsWindow : Form
                 _presetPicker.SelectedIndex = 0;
             }
 
+            var selected = SelectedProvider;
             _providers.Items.Clear();
-            foreach (var p in _providerData)
+            foreach (var p in providers)
             {
                 var status = p.IsLocal ? "local" : p.HasKey ? "key set" : "no key";
-                _providers.Items.Add(new ListViewItem([p.DisplayName, status, p.Models.Count.ToString()]) { Tag = p.Id });
+                _providers.Items.Add(new ListViewItem([p.DisplayName, status, p.Models.Count.ToString()]) { Tag = p.Id, Selected = p.Id == selected });
             }
 
             _modelPicker.Items.Clear();
-            foreach (var p in _providerData.Where(p => p.IsLocal || p.HasKey))
+            foreach (var p in providers.Where(p => p.IsLocal || p.HasKey))
             {
                 foreach (var m in p.Models)
                 {
@@ -215,20 +306,34 @@ internal sealed class ModelsWindow : Form
                 }
             }
 
-            foreach (var slot in Slots)
+            if (force || !_dirty)
             {
-                _chains[slot].Items.Clear();
-                foreach (var item in slots.TryGetValue(slot, out var chain) ? chain : [])
+                foreach (var slot in Slots)
                 {
-                    _chains[slot].Items.Add(item);
+                    _chains[slot].Items.Clear();
+                    foreach (var item in slots.TryGetValue(slot, out var chain) ? chain : [])
+                    {
+                        _chains[slot].Items.Add(item);
+                    }
                 }
+
+                _dirty = false;
             }
 
-            _error.Text = "";
+            return true;
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or ObjectDisposedException)
         {
-            _error.Text = Describe(ex);
+            if (!Gone)
+            {
+                ShowError(Describe(ex));
+            }
+
+            return false;
+        }
+        finally
+        {
+            _reloadLock.Release();
         }
     }
 
@@ -239,17 +344,15 @@ internal sealed class ModelsWindow : Form
             return;
         }
 
-        try
+        var key = _presetKey.Text.Trim();
+        await Client.AddProviderFromPresetAsync(preset.Value, key.Length == 0 ? null : key, Ct).ConfigureAwait(true);
+        if (Gone)
         {
-            var key = _presetKey.Text.Trim();
-            await Client.AddProviderFromPresetAsync(preset.Value, key.Length == 0 ? null : key).ConfigureAwait(true);
-            _presetKey.Clear();
-            await ReloadAsync().ConfigureAwait(true);
+            return;
         }
-        catch (HttpRequestException ex)
-        {
-            _error.Text = Describe(ex);
-        }
+
+        _presetKey.Clear();
+        await ReloadAsync(force: false).ConfigureAwait(true);
     }
 
     private string? SelectedProvider => _providers.SelectedItems.Count == 1 ? _providers.SelectedItems[0].Tag as string : null;
@@ -258,24 +361,24 @@ internal sealed class ModelsWindow : Form
     {
         if (SelectedProvider is not { } id)
         {
-            _error.Text = "Pick a provider first.";
+            ShowError("Pick a provider first.");
             return;
         }
 
-        try
+        ShowInfo($"Testing {id}...");
+        var result = await Client.TestProviderAsync(id, model: null, Ct).ConfigureAwait(true);
+        if (Gone)
         {
-            _error.ForeColor = Color.DimGray;
-            _error.Text = $"Testing {id}...";
-            var result = await Client.TestProviderAsync(id, model: null).ConfigureAwait(true);
-            _error.ForeColor = result.Ok ? Color.SeaGreen : Color.Firebrick;
-            _error.Text = result.Ok
-                ? $"{id}/{result.Model} answered in {result.LatencyMs} ms."
-                : $"{id}/{result.Model} failed: {result.Error}";
+            return;
         }
-        catch (HttpRequestException ex)
+
+        if (result.Ok)
         {
-            _error.ForeColor = Color.Firebrick;
-            _error.Text = Describe(ex);
+            ShowOk($"{id}/{result.Model} answered in {result.LatencyMs} ms.");
+        }
+        else
+        {
+            ShowError($"{id}/{result.Model} failed: {result.Error}");
         }
     }
 
@@ -283,18 +386,14 @@ internal sealed class ModelsWindow : Form
     {
         if (SelectedProvider is not { } id || _providerData.FirstOrDefault(p => p.Id == id) is not { BuiltIn: false })
         {
-            _error.Text = "Pick a provider you've added. Built-in model lists come with the router.";
+            ShowError("Pick a provider you've added. Built-in model lists come with the router.");
             return;
         }
 
-        try
+        await Client.RefreshModelsAsync(id, Ct).ConfigureAwait(true);
+        if (!Gone)
         {
-            await Client.RefreshModelsAsync(id).ConfigureAwait(true);
-            await ReloadAsync().ConfigureAwait(true);
-        }
-        catch (HttpRequestException ex)
-        {
-            _error.Text = Describe(ex);
+            await ReloadAsync(force: false).ConfigureAwait(true);
         }
     }
 
@@ -302,23 +401,23 @@ internal sealed class ModelsWindow : Form
     {
         if (SelectedProvider is not { } id || _providerData.FirstOrDefault(p => p.Id == id) is not { BuiltIn: false })
         {
-            _error.Text = "Pick a provider you've added. Built-ins can't be removed, only their keys.";
+            ShowError("Pick a provider you've added. Built-ins can't be removed, only their keys.");
             return;
         }
 
-        try
+        var removed = await Client.RemoveProviderAsync(id, Ct).ConfigureAwait(true);
+        if (Gone)
         {
-            var removed = await Client.RemoveProviderAsync(id).ConfigureAwait(true);
-            await ReloadAsync().ConfigureAwait(true);
-            if (removed > 0)
-            {
-                _error.ForeColor = Color.DimGray;
-                _error.Text = $"Removed {id}, and took it out of {removed} slot entr{(removed == 1 ? "y" : "ies")}.";
-            }
+            return;
         }
-        catch (HttpRequestException ex)
+
+        // The router has dropped the provider, so unsaved slot edits that name it are stale: reload for real.
+        var reloaded = await ReloadAsync(force: true).ConfigureAwait(true);
+        if (reloaded && !Gone)
         {
-            _error.Text = Describe(ex);
+            ShowInfo(removed > 0
+                ? $"Removed {id}, and took it out of {removed} slot entr{(removed == 1 ? "y" : "ies")}."
+                : $"Removed {id}.");
         }
     }
 
@@ -332,11 +431,13 @@ internal sealed class ModelsWindow : Form
         var list = _chains[slot];
         if (list.Items.Contains(model.Value) || list.Items.Count >= 5)
         {
-            _error.Text = list.Items.Count >= 5 ? "A slot holds at most five models." : "That model is already in the slot.";
+            ShowError(list.Items.Count >= 5 ? "A slot holds at most five models." : "That model is already in the slot.");
             return;
         }
 
+        ShowInfo("");
         list.Items.Add(model.Value);
+        _dirty = true;
     }
 
     private (ListBox List, int Index)? Selected()
@@ -362,6 +463,7 @@ internal sealed class ModelsWindow : Form
         s.List.Items.RemoveAt(s.Index);
         s.List.Items.Insert(target, item);
         s.List.SelectedIndex = target;
+        _dirty = true;
     }
 
     private void Drop()
@@ -369,27 +471,29 @@ internal sealed class ModelsWindow : Form
         if (Selected() is { } s)
         {
             s.List.Items.RemoveAt(s.Index);
+            _dirty = true;
         }
     }
 
     private async Task SaveSlotsAsync()
     {
-        try
+        var slots = Slots.ToDictionary(s => s, s => (IReadOnlyList<string>)_chains[s].Items.Cast<string>().ToList());
+        await Client.PutSlotsAsync(slots, Ct).ConfigureAwait(true);
+        if (Gone)
         {
-            var slots = Slots.ToDictionary(s => s, s => (IReadOnlyList<string>)_chains[s].Items.Cast<string>().ToList());
-            await Client.PutSlotsAsync(slots).ConfigureAwait(true);
-            _error.ForeColor = Color.SeaGreen;
-            _error.Text = "Slots saved. New requests use them straight away.";
+            return;
         }
-        catch (HttpRequestException ex)
-        {
-            _error.ForeColor = Color.Firebrick;
-            _error.Text = Describe(ex);
-        }
-    }
 
-    private static string Describe(HttpRequestException ex) =>
-        ex is RouterApiException api ? $"{api.Code}: {api.ServerMessage}" : "Couldn't reach the router.";
+        _dirty = false;
+        ShowOk("Slots saved. New requests use them straight away.");
+    }
+    private static string Describe(Exception ex) =>
+        ex switch
+        {
+            RouterApiException api => $"{api.Code}: {api.ServerMessage}",
+            TaskCanceledException => "The router took too long to answer.",
+            _ => "Couldn't reach the router.",
+        };
 
     private void AddRow(Control c0, Control c1, Control c2, Control c3)
     {
