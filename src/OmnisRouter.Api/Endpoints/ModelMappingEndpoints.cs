@@ -187,9 +187,11 @@ public static class ModelMappingEndpoints
         var row = await FindRowAsync(db, id, ct);
         var body = await ReadBodyAsync(http, ct);
 
-        if (Str(body, "display_name") is { Length: > 0 } name)
+        if (body.TryGetProperty("display_name", out var nameValue))
         {
-            row.DisplayName = name;
+            row.DisplayName = nameValue.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(nameValue.GetString())
+                ? nameValue.GetString()!
+                : throw new OmnisException(400, "invalid_request", "display_name must be a non-empty string.");
         }
 
         if (Str(body, "base_url") is { } url)
@@ -197,9 +199,11 @@ public static class ModelMappingEndpoints
             row.BaseUrl = NormalizeBaseUrl(url) ?? throw new OmnisException(400, "invalid_request", "base_url must be an absolute http or https URL.");
         }
 
-        if (body.TryGetProperty("first_byte_timeout_seconds", out var t) && t.TryGetInt32(out var seconds))
+        if (body.TryGetProperty("first_byte_timeout_seconds", out var t))
         {
-            row.FirstByteTimeoutSeconds = seconds is >= 5 and <= 600 ? seconds : throw new OmnisException(400, "invalid_request", "first_byte_timeout_seconds must be 5 to 600.");
+            row.FirstByteTimeoutSeconds = t.ValueKind == JsonValueKind.Number && t.TryGetInt32(out var seconds) && seconds is >= 5 and <= 600
+                ? seconds
+                : throw new OmnisException(400, "invalid_request", "first_byte_timeout_seconds must be a whole number from 5 to 600.");
         }
 
         await db.SaveChangesAsync(ct);
@@ -211,6 +215,7 @@ public static class ModelMappingEndpoints
         string id, OmnisRouterDbContext db, SlotMapStore slotMaps, CancellationToken ct)
     {
         var row = await FindRowAsync(db, id, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         var slots = await db.SlotMapEntries.Where(s => s.TenantId == Tenant && s.ProviderId == row.Id).ToListAsync(ct);
         db.SlotMapEntries.RemoveRange(slots);
         db.ProviderModels.RemoveRange(await db.ProviderModels.Where(m => m.TenantId == Tenant && m.ProviderId == row.Id).ToListAsync(ct));
@@ -218,6 +223,7 @@ public static class ModelMappingEndpoints
         db.ProviderEndpoints.Remove(row);
         await db.SaveChangesAsync(ct);
         await RenumberAsync(db, ct);
+        await tx.CommitAsync(ct);
         await slotMaps.ReloadAsync(db, ct);
         return Results.Ok(new { removed_slot_entries = slots.Count });
     }
@@ -243,9 +249,9 @@ public static class ModelMappingEndpoints
             throw new OmnisException(502, "upstream_unreachable", $"Couldn't read {row.DisplayName}'s model list: it didn't answer in time.");
         }
 
-        var existing = (await ModelsAsync(db, row.Id, ct)).Select(m => m.ModelId).ToHashSet(StringComparer.Ordinal);
+        var existing = (await ModelsAsync(db, row.Id, ct)).Select(m => m.ModelId).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var free = row.Auth == AuthHeaderStyle.None ? 0m : (decimal?)null;
-        foreach (var modelId in ids.Where(m => !existing.Contains(m)))
+        foreach (var modelId in ids.Where(m => existing.Add(m)))
         {
             db.ProviderModels.Add(new ProviderModelRow
             {
@@ -312,11 +318,22 @@ public static class ModelMappingEndpoints
             .Concat(ProviderId.BuiltIns).ToHashSet();
 
         var replacement = new List<SlotMapEntry>();
+        var seenSlots = new HashSet<ClaudeSlot>();
         foreach (var property in body.EnumerateObject())
         {
-            if (!Enum.TryParse<ClaudeSlot>(property.Name, ignoreCase: true, out var slot) || property.Value.ValueKind != JsonValueKind.Array)
+            if (!TryParseSlot(property.Name, out var slot) || property.Value.ValueKind != JsonValueKind.Array)
             {
                 throw new OmnisException(400, "invalid_request", $"'{property.Name}' isn't a slot. Use fable, opus, sonnet or haiku, each with a list.");
+            }
+
+            if (!seenSlots.Add(slot))
+            {
+                throw new OmnisException(400, "invalid_request", $"The {property.Name} slot appears twice.");
+            }
+
+            if (property.Value.EnumerateArray().Any(v => v.ValueKind != JsonValueKind.String))
+            {
+                throw new OmnisException(400, "invalid_request", $"Every entry in the {property.Name} slot must be a provider/model string.");
             }
 
             var items = property.Value.EnumerateArray().Select(v => v.GetString() ?? string.Empty).ToList();
@@ -344,12 +361,24 @@ public static class ModelMappingEndpoints
             }
         }
 
-        db.SlotMapEntries.RemoveRange(await db.SlotMapEntries.Where(s => s.TenantId == Tenant).ToListAsync(ct));
-        await db.SaveChangesAsync(ct);
-        db.SlotMapEntries.AddRange(replacement);
-        await db.SaveChangesAsync(ct);
+        await using (var tx = await db.Database.BeginTransactionAsync(ct))
+        {
+            db.SlotMapEntries.RemoveRange(await db.SlotMapEntries.Where(s => s.TenantId == Tenant).ToListAsync(ct));
+            await db.SaveChangesAsync(ct);
+            db.SlotMapEntries.AddRange(replacement);
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
+
         await slotMaps.ReloadAsync(db, ct);
         return Results.Ok(await SlotsJsonAsync(db, ct));
+    }
+
+    private static bool TryParseSlot(string name, out ClaudeSlot slot)
+    {
+        slot = default;
+        return name.ToLowerInvariant() is "fable" or "opus" or "sonnet" or "haiku"
+            && Enum.TryParse(name, ignoreCase: true, out slot);
     }
 
     private static async Task RenumberAsync(OmnisRouterDbContext db, CancellationToken ct)
@@ -432,7 +461,7 @@ public static class ModelMappingEndpoints
             ? (url!.EndsWith('/') ? url : url + "/")
             : null;
 
-    private static bool IsLocal(string url) => new Uri(url).Host is "127.0.0.1" or "localhost" or "::1";
+    private static bool IsLocal(string url) => new Uri(url).IsLoopback;
 
     private static ProviderKind? ParseKind(string? wire) => wire switch
     {

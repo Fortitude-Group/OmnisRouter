@@ -76,6 +76,9 @@ public class ModelMappingEndpointTests
     [InlineData("""{"haiku":["anthropic/a","anthropic/b","anthropic/c","anthropic/d","anthropic/e","anthropic/f"]}""")]
     [InlineData("""{"haiku":["anthropic/a","anthropic/a"]}""")]
     [InlineData("""{"turbo":["anthropic/a"]}""")]
+    [InlineData("""{"0":["anthropic/a"]}""")]
+    [InlineData("""{"haiku":[1]}""")]
+    [InlineData("""{"haiku":[null]}""")]
     public async Task Bad_slot_maps_are_rejected(string json)
     {
         using var factory = new OmnisApiFactory();
@@ -156,8 +159,10 @@ public class ModelMappingEndpointTests
     {
         public Exception? Throw { get; set; }
 
+        public string[] Ids { get; set; } = ["m-new", "m-old"];
+
         public Task<IReadOnlyList<string>> ListModelIdsAsync(ProviderEndpoint endpoint, string apiKey, CancellationToken ct) =>
-            Throw is { } ex ? Task.FromException<IReadOnlyList<string>>(ex) : Task.FromResult<IReadOnlyList<string>>(["m-new", "m-old"]);
+            Throw is { } ex ? Task.FromException<IReadOnlyList<string>>(ex) : Task.FromResult<IReadOnlyList<string>>(Ids);
     }
 
     private sealed class StubClient(Exception? failure) : IUpstreamClient
@@ -261,5 +266,66 @@ public class ModelMappingEndpointTests
         var failed = await (await badClient.PostAsJsonAsync("/v1/providers/lan/test", new { model = "m1" })).Content.ReadFromJsonAsync<JsonElement>();
         Assert.False(failed.GetProperty("ok").GetBoolean());
         Assert.Equal("boom", failed.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task A_slot_named_twice_is_rejected_and_the_previous_map_survives()
+    {
+        using var factory = new OmnisApiFactory();
+        var client = Client(factory);
+        Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync("/v1/slots", new { haiku = new[] { "anthropic/a" } })).StatusCode);
+
+        var response = await client.PutAsync("/v1/slots", new StringContent(
+            """{"haiku":["anthropic/b"],"Haiku":["anthropic/c"]}""", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var slots = await client.GetFromJsonAsync<JsonElement>("/v1/slots");
+        Assert.Equal("anthropic/a", slots.GetProperty("haiku")[0].GetString());
+        Assert.Equal(1, slots.GetProperty("haiku").GetArrayLength());
+        var chain = factory.Services.GetRequiredService<SlotMapStore>().Current.Chains[ClaudeSlot.Haiku];
+        Assert.Equal("a", Assert.Single(chain).ModelId);
+    }
+
+    [Fact]
+    public async Task A_bracketed_ipv6_loopback_gets_the_local_timeout()
+    {
+        using var factory = new OmnisApiFactory();
+        var created = await Client(factory).PostAsJsonAsync("/v1/providers",
+            new { id = "v6", kind = "openai_compatible", display_name = "v6", base_url = "http://[::1]:8000/v1/", auth = "none" });
+        Assert.Equal(120, (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("first_byte_timeout_seconds").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("""{"first_byte_timeout_seconds":"abc"}""")]
+    [InlineData("""{"first_byte_timeout_seconds":1.5}""")]
+    [InlineData("""{"display_name":""}""")]
+    [InlineData("""{"display_name":5}""")]
+    public async Task Bad_patch_values_are_rejected(string json)
+    {
+        using var factory = new OmnisApiFactory();
+        var client = Client(factory);
+        await client.PostAsJsonAsync("/v1/providers", new { id = "lan", kind = "openai_compatible", display_name = "LAN", base_url = "http://localhost:8000/v1/", auth = "none" });
+        var response = await client.SendAsync(new HttpRequestMessage(HttpMethod.Patch, "/v1/providers/lan")
+        {
+            Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Refresh_dedups_model_ids_case_insensitively()
+    {
+        var discovery = new StubDiscovery { Ids = ["Foo", "foo", "Bar"] };
+        using var factory = new StubbedFactory(discovery, null);
+        var client = Client(factory);
+        await client.PostAsJsonAsync("/v1/providers", new { id = "lan", kind = "openai_compatible", display_name = "LAN", base_url = "http://localhost:8000/v1/", auth = "none" });
+
+        var refreshed = await client.PostAsync("/v1/providers/lan/models/refresh", null);
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        Assert.Equal(2, (await refreshed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("models").GetArrayLength());
+
+        discovery.Ids = ["FOO"];
+        var again = await client.PostAsync("/v1/providers/lan/models/refresh", null);
+        Assert.Equal(2, (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("models").GetArrayLength());
     }
 }
