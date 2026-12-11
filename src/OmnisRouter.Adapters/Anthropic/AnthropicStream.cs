@@ -24,6 +24,10 @@ public static class AnthropicStream
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var modelId = receipt.Chosen.ModelId;
+        var chosen = receipt.Chosen.Provider;
+        var tag = chosen != ProviderId.Anthropic;
+        var thinkingBlocks = new HashSet<int>();
+        var signedBlocks = new HashSet<int>();
 
         await foreach (var evt in events.WithCancellation(cancellationToken))
         {
@@ -49,6 +53,11 @@ public static class AnthropicStream
                     break;
 
                 case StreamBlockStart blockStart:
+                    if (blockStart.BlockKind == "thinking")
+                    {
+                        thinkingBlocks.Add(blockStart.Index);
+                    }
+
                     var contentBlock = blockStart.BlockKind switch
                     {
                         "tool_use" => new JsonObject
@@ -93,14 +102,24 @@ public static class AnthropicStream
 
                     if (thinkingDelta.Signature is not null)
                     {
+                        var signature = tag && signedBlocks.Add(thinkingDelta.Index)
+                            ? ThinkingSignatureTag.Wrap(chosen, thinkingDelta.Signature)
+                            : thinkingDelta.Signature;
                         yield return BuildContentBlockDelta(
                             thinkingDelta.Index,
-                            new JsonObject { ["type"] = "signature_delta", ["signature"] = thinkingDelta.Signature });
+                            new JsonObject { ["type"] = "signature_delta", ["signature"] = signature });
                     }
 
                     break;
 
                 case StreamBlockStop blockStop:
+                    if (tag && thinkingBlocks.Contains(blockStop.Index) && signedBlocks.Add(blockStop.Index))
+                    {
+                        yield return BuildContentBlockDelta(
+                            blockStop.Index,
+                            new JsonObject { ["type"] = "signature_delta", ["signature"] = ThinkingSignatureTag.Wrap(chosen, null) });
+                    }
+
                     var blockStopObj = new JsonObject { ["type"] = "content_block_stop", ["index"] = blockStop.Index };
                     yield return new SseItem<string>(blockStopObj.ToJsonString(), "content_block_stop");
                     break;
