@@ -69,7 +69,7 @@ public sealed class MissingKeyResolverTests
         {
             Id = Guid.NewGuid().ToString("n"),
             TenantId = "default",
-            Provider = Provider.OpenAI,
+            Provider = ProviderId.OpenAI,
             Label = "provider-a",
             ApiKey = ProviderAKey,
             KeyVersion = 1,
@@ -80,7 +80,7 @@ public sealed class MissingKeyResolverTests
         var resolver = new ProviderCredentialResolver(ctx.Db);
 
         var ex = await Assert.ThrowsAsync<OmnisException>(
-            () => resolver.ResolveAsync("default", Provider.Anthropic, CancellationToken.None));
+            () => resolver.ResolveAsync("default", ProviderId.Anthropic, CancellationToken.None));
 
         Assert.Equal(400, ex.StatusCode);
         Assert.DoesNotContain(ProviderAKey, ex.Message, StringComparison.Ordinal);
@@ -94,7 +94,7 @@ public sealed class MissingKeyResolverTests
         {
             Id = Guid.NewGuid().ToString("n"),
             TenantId = "default",
-            Provider = Provider.OpenAI,
+            Provider = ProviderId.OpenAI,
             Label = "provider-a",
             ApiKey = ProviderAKey,
             KeyVersion = 1,
@@ -106,7 +106,7 @@ public sealed class MissingKeyResolverTests
         var configured = await resolver.ConfiguredProvidersAsync("default", CancellationToken.None);
 
         Assert.Single(configured);
-        Assert.Contains(Provider.OpenAI, configured);
-        Assert.DoesNotContain(Provider.Anthropic, configured);
+        Assert.Contains(ProviderId.OpenAI, configured);
+        Assert.DoesNotContain(ProviderId.Anthropic, configured);
     }
 }

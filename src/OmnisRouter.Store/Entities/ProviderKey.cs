@@ -10,7 +10,7 @@ public sealed class ProviderKey
 {
     public required string Id { get; set; }
     public required string TenantId { get; set; }
-    public Provider Provider { get; set; }
+    public ProviderId Provider { get; set; }
     public required string Label { get; set; }
 
     /// <summary>Plaintext key in-memory only; persisted encrypted via the EF <c>ValueConverter</c>.</summary>

@@ -14,8 +14,8 @@ namespace OmnisRouter.Upstream.Tests.Providers;
 /// </summary>
 public class OpenAiUpstreamClientTests
 {
-    private static readonly ModelRef Model = new(Provider.OpenAI, "gpt-5-mini");
-    private static readonly ProviderCredential Credential = new(Provider.OpenAI, "sk-test");
+    private static readonly ModelRef Model = new(ProviderId.OpenAI, "gpt-5-mini");
+    private static readonly ProviderCredential Credential = new(ProviderId.OpenAI, "sk-test");
 
     [Fact]
     public async Task SendAsync_ParsesCannedChatCompletion_IntoNeutralChatResponse()

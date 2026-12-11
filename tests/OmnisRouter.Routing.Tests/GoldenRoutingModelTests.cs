@@ -48,7 +48,7 @@ public class GoldenRoutingModelTests
     private static RoutingContext ContextOf(IReadOnlyList<ModelRef> pool) => new()
     {
         CandidatePool = pool,
-        StrongDefault = pool.First(m => m.Provider == Provider.Anthropic && m.ModelId == "claude-opus-5-5"),
+        StrongDefault = pool.First(m => m.Provider == ProviderId.Anthropic && m.ModelId == "claude-opus-5-5"),
     };
 
     [Fact]

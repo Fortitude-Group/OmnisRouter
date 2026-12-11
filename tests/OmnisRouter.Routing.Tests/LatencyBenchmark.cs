@@ -19,8 +19,8 @@ public class LatencyBenchmark
 
     private static readonly IReadOnlyList<ModelRef> Pool =
     [
-        new(Provider.OpenAI, "gpt-5-mini") { Capabilities = ModelCapabilities.Tools },
-        new(Provider.Anthropic, "claude-opus-4-8") { Capabilities = ModelCapabilities.Tools },
+        new(ProviderId.OpenAI, "gpt-5-mini") { Capabilities = ModelCapabilities.Tools },
+        new(ProviderId.Anthropic, "claude-opus-4-8") { Capabilities = ModelCapabilities.Tools },
     ];
 
     private sealed class FlatPricing : IPricingBook
@@ -46,8 +46,8 @@ public class LatencyBenchmark
 
         var candidates = new List<PolicyCandidate>
         {
-            new(Provider.OpenAI, "gpt-5-mini", 0.7, 1),
-            new(Provider.Anthropic, "claude-opus-4-8", 0.95, 2),
+            new(ProviderId.OpenAI, "gpt-5-mini", 0.7, 1),
+            new(ProviderId.Anthropic, "claude-opus-4-8", 0.95, 2),
         };
         var clusters = Enumerable.Range(0, k).Select(i => new ClusterPolicy(i, candidates)).ToList();
 

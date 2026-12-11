@@ -27,7 +27,7 @@ public sealed record DecisionLogEntry
     public ClientFormat ClientFormat { get; init; }
     public int ClusterId { get; init; }
 
-    public Provider ChosenProvider { get; init; }
+    public ProviderId ChosenProvider { get; init; }
     public required string ChosenModelId { get; init; }
 
     public double Confidence { get; init; }
@@ -94,7 +94,7 @@ public sealed record DecisionQuery
     public DateTimeOffset? To { get; init; }
     public int? ClusterId { get; init; }
     public RoutingDecisionKind? Decision { get; init; }
-    public Provider? Provider { get; init; }
+    public ProviderId? Provider { get; init; }
     public int Limit { get; init; } = 10_000;
     public string? Cursor { get; init; }
 }

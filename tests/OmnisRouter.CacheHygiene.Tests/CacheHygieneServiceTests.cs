@@ -6,7 +6,7 @@ namespace OmnisRouter.CacheHygiene.Tests;
 
 public class CacheHygieneServiceTests
 {
-    private static readonly ModelRef Model = new(Provider.Anthropic, "claude-haiku-4-5");
+    private static readonly ModelRef Model = new(ProviderId.Anthropic, "claude-haiku-4-5");
 
     private sealed class FakePricing : IPricingBook
     {

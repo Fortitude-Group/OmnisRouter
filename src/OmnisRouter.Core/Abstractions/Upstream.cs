@@ -3,12 +3,12 @@ using OmnisRouter.Core.Model;
 namespace OmnisRouter.Core.Abstractions;
 
 /// <summary>A decrypted, ready-to-use upstream credential. Never logged; held only in-flight.</summary>
-public sealed record ProviderCredential(Provider Provider, string ApiKey);
+public sealed record ProviderCredential(ProviderId Provider, string ApiKey);
 
 /// <summary>Calls one upstream provider. Streaming path uses ResponseHeadersRead and no retry (research.md R3).</summary>
 public interface IUpstreamClient
 {
-    Provider Provider { get; }
+    ProviderId Provider { get; }
 
     Task<ChatResponse> SendAsync(
         ChatRequest request, ModelRef model, ProviderCredential credential, CancellationToken cancellationToken);

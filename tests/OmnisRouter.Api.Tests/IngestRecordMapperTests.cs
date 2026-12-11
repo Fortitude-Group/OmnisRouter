@@ -26,7 +26,7 @@ public class IngestRecordMapperTests
         RequestHash = "hash",
         ClientFormat = ClientFormat.OpenAI,
         ClusterId = 3,
-        ChosenProvider = Provider.OpenAI,
+        ChosenProvider = ProviderId.OpenAI,
         ChosenModelId = "gpt-5-nano",
         Confidence = 0.4,
         PolicyVersion = "v5",
@@ -77,6 +77,7 @@ public class IngestRecordMapperTests
             TenantId = "default",
             RequestHash = "h",
             ChosenModelId = "m",
+            ChosenProvider = ProviderId.Anthropic,
             PolicyVersion = "v",
             Outcome = RequestOutcome.UpstreamError,
         };

@@ -32,7 +32,7 @@ public sealed class GeminiUpstreamClient : IUpstreamClient
         _httpClient.BaseAddress = new Uri(options.BaseUrl);
     }
 
-    public Provider Provider => Provider.Gemini;
+    public ProviderId Provider => ProviderId.Gemini;
 
     public async Task<ChatResponse> SendAsync(
         ChatRequest request, ModelRef model, ProviderCredential credential, CancellationToken cancellationToken)

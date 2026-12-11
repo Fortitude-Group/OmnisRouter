@@ -93,7 +93,7 @@ internal static class RoutedRequestHandler
         var credential = await credentials.ResolveAsync(DefaultTenant, decision.Chosen.Provider, cancellationToken);
 
         // Providers other than OpenAI can't dereference a remote image URL — fetch+inline first.
-        var materialized = decision.Chosen.Provider == Provider.OpenAI
+        var materialized = decision.Chosen.Provider == ProviderId.OpenAI
             ? request
             : await materializer.MaterializeAsync(request, cancellationToken);
 

@@ -56,7 +56,7 @@ public class AnthropicConformanceTests
         Assert.Equal("I should check the weather for NYC.", thinking.Text);
         Assert.Equal("sig_abc123", thinking.Signature);
         Assert.False(thinking.Redacted);
-        Assert.Equal(Provider.Anthropic, thinking.OriginProvider);
+        Assert.Equal(ProviderId.Anthropic, thinking.OriginProvider);
         var toolUse = Assert.IsType<ToolUsePart>(assistantMessage.Parts[1]);
         Assert.Equal("toolu_1", toolUse.Id);
         Assert.Equal("get_weather", toolUse.Name);
@@ -151,7 +151,7 @@ public class AnthropicConformanceTests
         var thinking = Assert.IsType<ThinkingPart>(Assert.Single(request.Messages[0].Parts));
         Assert.True(thinking.Redacted);
         Assert.Equal("opaque_encrypted_blob", thinking.Signature);
-        Assert.Equal(Provider.Anthropic, thinking.OriginProvider);
+        Assert.Equal(ProviderId.Anthropic, thinking.OriginProvider);
 
         // A signature-less redacted block should not itself claim ThinkingWithSignature — real
         // Anthropic signatures come from non-redacted thinking blocks only. Here the opaque `data`
@@ -176,7 +176,7 @@ public class AnthropicConformanceTests
 
         var receipt = new ModelDecision
         {
-            Chosen = new ModelRef(Provider.Anthropic, "claude-opus-4-8"),
+            Chosen = new ModelRef(ProviderId.Anthropic, "claude-opus-4-8"),
             PolicyVersion = "v1",
         };
 
@@ -209,7 +209,7 @@ public class AnthropicConformanceTests
         var response = new ChatResponse { Content = [new TextPart("hi")] };
         var receipt = new ModelDecision
         {
-            Chosen = new ModelRef(Provider.Anthropic, "claude-haiku-4-5"),
+            Chosen = new ModelRef(ProviderId.Anthropic, "claude-haiku-4-5"),
             PolicyVersion = "v1",
         };
 
@@ -224,7 +224,7 @@ public class AnthropicConformanceTests
     {
         static async IAsyncEnumerable<NeutralStreamEvent> Events()
         {
-            yield return new StreamMessageStart(new ModelRef(Provider.Anthropic, "claude-opus-4-8"));
+            yield return new StreamMessageStart(new ModelRef(ProviderId.Anthropic, "claude-opus-4-8"));
             yield return new StreamBlockStart(0, "text");
             yield return new StreamTextDelta(0, "Hello ");
             yield return new StreamTextDelta(0, "world");
@@ -239,7 +239,7 @@ public class AnthropicConformanceTests
 
         var receipt = new ModelDecision
         {
-            Chosen = new ModelRef(Provider.Anthropic, "claude-opus-4-8"),
+            Chosen = new ModelRef(ProviderId.Anthropic, "claude-opus-4-8"),
             PolicyVersion = "v1",
         };
 
@@ -309,7 +309,7 @@ public class AnthropicConformanceTests
     {
         static async IAsyncEnumerable<NeutralStreamEvent> Events()
         {
-            yield return new StreamMessageStart(new ModelRef(Provider.Anthropic, "claude-opus-4-8"));
+            yield return new StreamMessageStart(new ModelRef(ProviderId.Anthropic, "claude-opus-4-8"));
             yield return new StreamBlockStart(0, "thinking");
             yield return new StreamThinkingDelta(0, Text: "Reasoning...");
             yield return new StreamThinkingDelta(0, Signature: "sig_xyz");
@@ -320,7 +320,7 @@ public class AnthropicConformanceTests
 
         var receipt = new ModelDecision
         {
-            Chosen = new ModelRef(Provider.Anthropic, "claude-opus-4-8"),
+            Chosen = new ModelRef(ProviderId.Anthropic, "claude-opus-4-8"),
             PolicyVersion = "v1",
         };
 

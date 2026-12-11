@@ -95,7 +95,7 @@ public class EgressRestrictionTests
         {
             Id = Guid.NewGuid().ToString("n"),
             TenantId = "default",
-            Provider = Provider.OpenAI,
+            Provider = ProviderId.OpenAI,
             Label = "egress",
             ApiKey = "sk-test-key",
             KeyVersion = 1,

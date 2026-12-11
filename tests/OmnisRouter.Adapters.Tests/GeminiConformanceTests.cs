@@ -189,7 +189,7 @@ public class GeminiConformanceTests
 
         var receipt = new ModelDecision
         {
-            Chosen = new ModelRef(Provider.Gemini, "gemini-2.5-flash"),
+            Chosen = new ModelRef(ProviderId.Gemini, "gemini-2.5-flash"),
             PolicyVersion = "v1",
         };
 
@@ -230,7 +230,7 @@ public class GeminiConformanceTests
 
         var receipt = new ModelDecision
         {
-            Chosen = new ModelRef(Provider.Gemini, "gemini-2.5-flash"),
+            Chosen = new ModelRef(ProviderId.Gemini, "gemini-2.5-flash"),
             PolicyVersion = "v1",
         };
 
@@ -252,7 +252,7 @@ public class GeminiConformanceTests
         var response = new ChatResponse { Content = [new TextPart("hi")] };
         var receipt = new ModelDecision
         {
-            Chosen = new ModelRef(Provider.Gemini, "gemini-2.5-flash"),
+            Chosen = new ModelRef(ProviderId.Gemini, "gemini-2.5-flash"),
             PolicyVersion = "v1",
         };
 
@@ -267,7 +267,7 @@ public class GeminiConformanceTests
     {
         static async IAsyncEnumerable<NeutralStreamEvent> Events()
         {
-            yield return new StreamMessageStart(new ModelRef(Provider.Gemini, "gemini-2.5-flash"));
+            yield return new StreamMessageStart(new ModelRef(ProviderId.Gemini, "gemini-2.5-flash"));
             yield return new StreamBlockStart(0, "text");
             yield return new StreamTextDelta(0, "Hello ");
             yield return new StreamTextDelta(0, "world");
@@ -281,7 +281,7 @@ public class GeminiConformanceTests
 
         var receipt = new ModelDecision
         {
-            Chosen = new ModelRef(Provider.Gemini, "gemini-2.5-flash"),
+            Chosen = new ModelRef(ProviderId.Gemini, "gemini-2.5-flash"),
             PolicyVersion = "v1",
         };
 

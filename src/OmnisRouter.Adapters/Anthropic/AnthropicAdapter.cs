@@ -436,7 +436,7 @@ public sealed class AnthropicAdapter : IFormatAdapter
                     Text = text,
                     Signature = signature,
                     Redacted = false,
-                    OriginProvider = Provider.Anthropic,
+                    OriginProvider = ProviderId.Anthropic,
                 };
             }
 
@@ -447,7 +447,7 @@ public sealed class AnthropicAdapter : IFormatAdapter
                 // payload, so it rides in Signature — the only opaque provider-bound string field
                 // available — alongside Redacted=true.
                 var data = blockEl.TryGetProperty("data", out var dataEl) ? dataEl.GetString() : null;
-                return new ThinkingPart { Signature = data, Redacted = true, OriginProvider = Provider.Anthropic };
+                return new ThinkingPart { Signature = data, Redacted = true, OriginProvider = ProviderId.Anthropic };
             }
 
             default:

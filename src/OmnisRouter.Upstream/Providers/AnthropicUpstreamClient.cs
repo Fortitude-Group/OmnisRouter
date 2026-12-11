@@ -33,7 +33,7 @@ public sealed class AnthropicUpstreamClient : IUpstreamClient
         _anthropicVersion = options.AnthropicVersion;
     }
 
-    public Provider Provider => Provider.Anthropic;
+    public ProviderId Provider => ProviderId.Anthropic;
 
     public async Task<ChatResponse> SendAsync(
         ChatRequest request, ModelRef model, ProviderCredential credential, CancellationToken cancellationToken)

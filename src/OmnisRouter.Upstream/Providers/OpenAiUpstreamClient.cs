@@ -31,7 +31,7 @@ public sealed class OpenAiUpstreamClient : IUpstreamClient
         _httpClient.BaseAddress = new Uri(options.BaseUrl);
     }
 
-    public Provider Provider => Provider.OpenAI;
+    public ProviderId Provider => ProviderId.OpenAI;
 
     public async Task<ChatResponse> SendAsync(
         ChatRequest request, ModelRef model, ProviderCredential credential, CancellationToken cancellationToken)

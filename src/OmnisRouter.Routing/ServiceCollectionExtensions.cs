@@ -99,7 +99,7 @@ public static class ServiceCollectionExtensions
     {
         var slash = key.IndexOf('/');
         if (slash > 0
-            && Enum.TryParse<Provider>(key[..slash], ignoreCase: true, out var provider))
+            && ProviderId.TryParse(key[..slash], out var provider))
         {
             var modelId = key[(slash + 1)..];
             var match = catalog.Models.FirstOrDefault(m => m.Provider == provider && m.ModelId == modelId);

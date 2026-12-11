@@ -67,7 +67,7 @@ public class SelfHostSmokeTests
         {
             Id = Guid.NewGuid().ToString("n"),
             TenantId = "default",
-            Provider = Provider.OpenAI,
+            Provider = ProviderId.OpenAI,
             Label = "self-host-smoke",
             ApiKey = "sk-test-key",
             KeyVersion = 1,

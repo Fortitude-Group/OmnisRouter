@@ -132,6 +132,6 @@ public static class AnalyticsDecisionsEndpoint
         _ => null,
     };
 
-    private static Provider? ParseProvider(string? v) =>
-        Enum.TryParse<Provider>(v, ignoreCase: true, out var p) ? p : null;
+    private static ProviderId? ParseProvider(string? v) =>
+        ProviderId.TryParse(v, out var p) ? p : null;
 }

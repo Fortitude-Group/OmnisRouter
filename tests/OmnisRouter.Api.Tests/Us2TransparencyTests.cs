@@ -63,7 +63,7 @@ public class Us2TransparencyTests
             {
                 Id = Guid.NewGuid().ToString("n"),
                 TenantId = "default",
-                Provider = Provider.OpenAI,
+                Provider = ProviderId.OpenAI,
                 Label = "us2",
                 ApiKey = "sk-test",
                 KeyVersion = 1,

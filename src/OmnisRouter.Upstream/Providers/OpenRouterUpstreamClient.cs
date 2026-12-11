@@ -29,7 +29,7 @@ public sealed class OpenRouterUpstreamClient : IUpstreamClient
         _httpClient.BaseAddress = new Uri(options.BaseUrl);
     }
 
-    public Provider Provider => Provider.OpenRouter;
+    public ProviderId Provider => ProviderId.OpenRouter;
 
     public async Task<ChatResponse> SendAsync(
         ChatRequest request, ModelRef model, ProviderCredential credential, CancellationToken cancellationToken)

@@ -103,7 +103,7 @@ public static class RoutingModelLoader
             var candidates = new List<PolicyCandidate>(cluster.Candidates.Count);
             foreach (var candidate in cluster.Candidates.OrderBy(c => c.RankByCost))
             {
-                if (!Enum.TryParse<Provider>(candidate.Provider, ignoreCase: true, out var provider))
+                if (!ProviderId.TryParse(candidate.Provider, out var provider) || !provider.IsBuiltIn)
                 {
                     throw new InvalidDataException($"policy-{version}.json cluster {cluster.ClusterId}: unknown provider '{candidate.Provider}'.");
                 }

@@ -17,8 +17,8 @@ public static class RoutingPipeline
         IEnumerable<IUpstreamClient> upstreams,
         RoutingDefaults defaults,
         string tenantId,
-        IReadOnlySet<Provider> keyedProviders,
-        out IReadOnlyDictionary<Provider, IUpstreamClient> upstreamByProvider)
+        IReadOnlySet<ProviderId> keyedProviders,
+        out IReadOnlyDictionary<ProviderId, IUpstreamClient> upstreamByProvider)
     {
         var map = upstreams
             .GroupBy(u => u.Provider)

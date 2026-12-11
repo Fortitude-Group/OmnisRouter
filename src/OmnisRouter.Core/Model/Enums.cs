@@ -1,12 +1,23 @@
 namespace OmnisRouter.Core.Model;
 
-/// <summary>Upstream provider that hosts a candidate model.</summary>
-public enum Provider
+/// <summary>The wire protocol a provider speaks. Built-ins have their own kinds.</summary>
+public enum ProviderKind
 {
     Anthropic,
     OpenAI,
     Gemini,
     OpenRouter,
+    OpenAiCompatible,
+    AnthropicCompatible,
+}
+
+/// <summary>Claude Code's model families, each of which can be mapped to a fallback chain.</summary>
+public enum ClaudeSlot
+{
+    Fable,
+    Opus,
+    Sonnet,
+    Haiku,
 }
 
 /// <summary>Wire format a client speaks (the ingress/egress adapter family).</summary>

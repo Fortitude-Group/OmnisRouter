@@ -8,7 +8,7 @@ namespace OmnisRouter.CacheHygiene.Tests;
 public class CacheHygieneAnalyzerTests
 {
     private static byte[] B(string s) => Encoding.UTF8.GetBytes(s);
-    private static readonly ModelRef Model = new(Provider.Anthropic, "claude-haiku-4-5");
+    private static readonly ModelRef Model = new(ProviderId.Anthropic, "claude-haiku-4-5");
 
     // Premium 0.001 USD/token, rate 0.8 => £ per token = 0.0008.
     private sealed class FakePricing : IPricingBook

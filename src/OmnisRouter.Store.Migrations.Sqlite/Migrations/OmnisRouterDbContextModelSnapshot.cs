@@ -77,8 +77,10 @@ namespace OmnisRouter.Store.Migrations.Sqlite.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("ChosenProvider")
-                        .HasColumnType("INTEGER");
+                    b.Property<string>("ChosenProvider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("ClientFormat")
                         .HasColumnType("INTEGER");
@@ -211,8 +213,10 @@ namespace OmnisRouter.Store.Migrations.Sqlite.Migrations
                     b.Property<DateTimeOffset?>("LastUsedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("Provider")
-                        .HasColumnType("INTEGER");
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("TenantId")
                         .IsRequired()
@@ -276,8 +280,10 @@ namespace OmnisRouter.Store.Migrations.Sqlite.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("PinnedProvider")
-                        .HasColumnType("INTEGER");
+                    b.Property<string>("PinnedProvider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("TenantId")
                         .IsRequired()
@@ -316,8 +322,10 @@ namespace OmnisRouter.Store.Migrations.Sqlite.Migrations
                     b.Property<long>("OutputTokens")
                         .HasColumnType("INTEGER");
 
-                    b.Property<int>("Provider")
-                        .HasColumnType("INTEGER");
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
                     b.Property<long>("Requests")
                         .HasColumnType("INTEGER");

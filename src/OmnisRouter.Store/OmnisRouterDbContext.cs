@@ -2,6 +2,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using OmnisRouter.Core.Abstractions;
+using ProviderId = OmnisRouter.Core.Model.ProviderId;
 using OmnisRouter.Core.Routing;
 using OmnisRouter.Store.Entities;
 
@@ -29,6 +30,11 @@ public sealed class OmnisRouterDbContext : DbContext
     public DbSet<SessionPin> SessionPins => Set<SessionPin>();
     public DbSet<DecisionLogEntry> DecisionLogEntries => Set<DecisionLogEntry>();
     public DbSet<VigilPushCursor> VigilPushCursors => Set<VigilPushCursor>();
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
+    {
+        configurationBuilder.Properties<ProviderId>().HaveConversion<ProviderIdConverter>().HaveMaxLength(32);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

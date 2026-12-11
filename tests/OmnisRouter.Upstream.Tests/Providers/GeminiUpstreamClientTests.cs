@@ -16,8 +16,8 @@ namespace OmnisRouter.Upstream.Tests.Providers;
 /// </summary>
 public class GeminiUpstreamClientTests
 {
-    private static readonly ModelRef Model = new(Provider.Gemini, "gemini-2.5-flash");
-    private static readonly ProviderCredential Credential = new(Provider.Gemini, "gk-test");
+    private static readonly ModelRef Model = new(ProviderId.Gemini, "gemini-2.5-flash");
+    private static readonly ProviderCredential Credential = new(ProviderId.Gemini, "gk-test");
 
     [Fact]
     public async Task SendAsync_ParsesCannedGenerateContentResponse_IntoNeutralChatResponse()

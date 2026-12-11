@@ -82,8 +82,10 @@ namespace OmnisRouter.Store.Migrations.Npgsql.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<int>("ChosenProvider")
-                        .HasColumnType("integer");
+                    b.Property<string>("ChosenProvider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<int>("ClientFormat")
                         .HasColumnType("integer");
@@ -216,8 +218,10 @@ namespace OmnisRouter.Store.Migrations.Npgsql.Migrations
                     b.Property<DateTimeOffset?>("LastUsedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("Provider")
-                        .HasColumnType("integer");
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("TenantId")
                         .IsRequired()
@@ -281,8 +285,10 @@ namespace OmnisRouter.Store.Migrations.Npgsql.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<int>("PinnedProvider")
-                        .HasColumnType("integer");
+                    b.Property<string>("PinnedProvider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("TenantId")
                         .IsRequired()
@@ -321,8 +327,10 @@ namespace OmnisRouter.Store.Migrations.Npgsql.Migrations
                     b.Property<long>("OutputTokens")
                         .HasColumnType("bigint");
 
-                    b.Property<int>("Provider")
-                        .HasColumnType("integer");
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<long>("Requests")
                         .HasColumnType("bigint");

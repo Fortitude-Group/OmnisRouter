@@ -18,7 +18,7 @@ public sealed class ModelCatalog
         var models = new List<ModelRef>(file.Models.Count);
         foreach (var entry in file.Models)
         {
-            if (!Enum.TryParse<Provider>(entry.Provider, ignoreCase: true, out var provider))
+            if (!ProviderId.TryParse(entry.Provider, out var provider) || !provider.IsBuiltIn)
             {
                 throw new InvalidDataException($"Unknown provider '{entry.Provider}' in {path}.");
             }

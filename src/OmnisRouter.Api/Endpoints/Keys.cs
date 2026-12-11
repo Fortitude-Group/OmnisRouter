@@ -110,7 +110,7 @@ public static class KeysEndpoints
     private static object ToResponse(ProviderKey key) => new
     {
         id = key.Id,
-        provider = key.Provider.ToString().ToLowerInvariant(),
+        provider = key.Provider.Value,
         label = key.Label,
         created_at = key.CreatedAt,
     };
@@ -120,8 +120,8 @@ public static class KeysEndpoints
             ? tenantId
             : DefaultTenant;
 
-    private static bool TryParseProvider(string? value, out Provider provider) =>
-        Enum.TryParse(value, ignoreCase: true, out provider) && Enum.IsDefined(provider);
+    private static bool TryParseProvider(string? value, out ProviderId provider) =>
+        ProviderId.TryParse(value, out provider) && provider.IsBuiltIn;
 
     private static string? TryGetString(JsonElement body, string propertyName) =>
         body.ValueKind == JsonValueKind.Object
