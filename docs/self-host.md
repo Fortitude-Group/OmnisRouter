@@ -147,6 +147,10 @@ curl -X POST http://localhost:8080/v1/keys \
 both required. List keys with `GET /v1/keys` (same id/provider/label/created_at shape, newest first)
 and remove one with `DELETE /v1/keys/{id}` (returns `204`).
 
+Provider refresh and test (`POST /v1/providers/{id}/models/refresh` and `/test`) reach any http or
+https URL the token holder gives, loopback and LAN addresses included, so if you host the router for
+other people, treat the router token as an admin credential.
+
 > A routing decision needs at least one provider key: `POST /v1/route` returns
 > `503 no_routable_models` until a candidate model is both reachable (an upstream client exists) and
 > usable (a BYOK key is configured for its provider).
