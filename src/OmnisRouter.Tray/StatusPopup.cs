@@ -27,6 +27,7 @@ internal sealed class StatusPopup : Form
     private readonly Label _state;
     private readonly Label _lastPosted;
     private readonly Label _today;
+    private readonly Label _mapped;
     private readonly Label _cacheWaste;
     private readonly Label _cacheRecovered;
     private readonly Label _cacheBasis;
@@ -99,6 +100,10 @@ internal sealed class StatusPopup : Form
         _lastPosted = MakeLine();
         _today = MakeLine();
 
+        _mapped = MakeLine();
+        _mapped.Margin = new Padding(0, 4, 0, 0);
+        _mapped.Visible = false;
+
         _cacheWaste = MakeLine();
         _cacheWaste.Margin = new Padding(0, 8, 0, 0);
         _cacheWaste.Text = "Cache hygiene: nothing measured yet";
@@ -164,6 +169,7 @@ internal sealed class StatusPopup : Form
         AddRow(_state);
         AddRow(_lastPosted);
         AddRow(_today);
+        AddRow(_mapped);
         AddRow(_cacheWaste);
         AddRow(_cacheRecovered);
         AddRow(_cacheBasis);
@@ -336,6 +342,23 @@ internal sealed class StatusPopup : Form
         _today.Text = StatusFormat.TodayLine(status);
         _state.Visible = _lastPosted.Visible = _today.Visible = collecting;
 
+        ResizeToContent();
+    }
+
+    /// <summary>One line of mapped slots (first model of each chain); hidden when nothing is mapped or null.</summary>
+    public void SetMappedSlots(IReadOnlyDictionary<string, IReadOnlyList<string>>? slots)
+    {
+        var parts = new List<string>();
+        foreach (var slot in new[] { "fable", "opus", "sonnet", "haiku" })
+        {
+            if (slots is not null && slots.TryGetValue(slot, out var chain) && chain.Count > 0)
+            {
+                parts.Add($"{char.ToUpperInvariant(slot[0])}{slot[1..]} → {chain[0]}");
+            }
+        }
+
+        _mapped.Text = string.Join(" · ", parts);
+        _mapped.Visible = parts.Count > 0;
         ResizeToContent();
     }
 
