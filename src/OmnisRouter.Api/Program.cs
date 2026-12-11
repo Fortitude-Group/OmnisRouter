@@ -134,6 +134,7 @@ app.MapAnalyticsDecisions();
 app.MapCacheHygieneSummary();
 app.MapCacheHygieneFixes();
 app.MapKeys();
+app.MapModelMapping();
 app.MapUi();
 
 app.Run();
