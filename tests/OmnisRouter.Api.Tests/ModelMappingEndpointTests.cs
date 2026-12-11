@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -327,5 +328,64 @@ public class ModelMappingEndpointTests
         discovery.Ids = ["FOO"];
         var again = await client.PostAsync("/v1/providers/lan/models/refresh", null);
         Assert.Equal(2, (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("models").GetArrayLength());
+    }
+
+    /// <summary>Stands in for a caller who hangs up straight after the write is committed.</summary>
+    private sealed class HangUpAfterCommit : Microsoft.EntityFrameworkCore.Diagnostics.DbTransactionInterceptor
+    {
+        public CancellationTokenSource? Current { get; set; }
+
+        public override Task TransactionCommittedAsync(System.Data.Common.DbTransaction transaction, Microsoft.EntityFrameworkCore.Diagnostics.TransactionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            Current?.Cancel();
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class HangUpFactory(HangUpAfterCommit hangUp) : OmnisApiFactory
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.ConfigureTestServices(services =>
+            {
+                services.ConfigureDbContext<OmnisRouterDbContext>(o => o.AddInterceptors(hangUp));
+                services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter>(new AbortableRequests(hangUp));
+            });
+        }
+    }
+
+    private sealed class AbortableRequests(HangUpAfterCommit hangUp) : Microsoft.AspNetCore.Hosting.IStartupFilter
+    {
+        public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next) => app =>
+        {
+            app.Use(async (context, inner) =>
+            {
+                using var cts = new CancellationTokenSource();
+                hangUp.Current = cts;
+                context.RequestAborted = cts.Token;
+                await inner(context);
+            });
+            next(app);
+        };
+    }
+
+    [Fact]
+    public async Task A_slot_write_still_reloads_the_map_when_the_caller_hangs_up_after_commit()
+    {
+        var hangUp = new HangUpAfterCommit();
+        using var factory = new HangUpFactory(hangUp);
+        var client = Client(factory);
+
+        try
+        {
+            await client.PutAsJsonAsync("/v1/slots", new { haiku = new[] { "anthropic/claude-haiku-4-5" } });
+        }
+        catch (OperationCanceledException)
+        {
+            // The response itself may be lost. The map must still be current.
+        }
+
+        Assert.True(factory.Services.GetRequiredService<SlotMapStore>().Current.Chains.ContainsKey(ClaudeSlot.Haiku));
     }
 }

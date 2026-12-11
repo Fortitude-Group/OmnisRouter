@@ -176,7 +176,7 @@ public static class ModelMappingEndpoints
         }
 
         await db.SaveChangesAsync(ct);
-        await slotMaps.ReloadAsync(db, ct);
+        await slotMaps.ReloadAsync(db, CancellationToken.None);
         var models = await db.ProviderModels.AsNoTracking().Where(m => m.TenantId == Tenant && m.ProviderId == row.Id).ToListAsync(ct);
         return Results.Created($"/v1/providers/{row.Id}", RowJson(row, !string.IsNullOrWhiteSpace(apiKey), models));
     }
@@ -207,7 +207,7 @@ public static class ModelMappingEndpoints
         }
 
         await db.SaveChangesAsync(ct);
-        await slotMaps.ReloadAsync(db, ct);
+        await slotMaps.ReloadAsync(db, CancellationToken.None);
         return Results.Ok(RowJson(row, await HasKeyAsync(db, row.Id, ct), await ModelsAsync(db, row.Id, ct)));
     }
 
@@ -223,8 +223,8 @@ public static class ModelMappingEndpoints
         db.ProviderEndpoints.Remove(row);
         await db.SaveChangesAsync(ct);
         await RenumberAsync(db, ct);
-        await tx.CommitAsync(ct);
-        await slotMaps.ReloadAsync(db, ct);
+        await tx.CommitAsync(CancellationToken.None);
+        await slotMaps.ReloadAsync(db, CancellationToken.None);
         return Results.Ok(new { removed_slot_entries = slots.Count });
     }
 
@@ -261,7 +261,7 @@ public static class ModelMappingEndpoints
         }
 
         await db.SaveChangesAsync(ct);
-        await slotMaps.ReloadAsync(db, ct);
+        await slotMaps.ReloadAsync(db, CancellationToken.None);
         return Results.Ok(RowJson(row, await HasKeyAsync(db, row.Id, ct), await ModelsAsync(db, row.Id, ct)));
     }
 
@@ -367,10 +367,10 @@ public static class ModelMappingEndpoints
             await db.SaveChangesAsync(ct);
             db.SlotMapEntries.AddRange(replacement);
             await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
+            await tx.CommitAsync(CancellationToken.None);
         }
 
-        await slotMaps.ReloadAsync(db, ct);
+        await slotMaps.ReloadAsync(db, CancellationToken.None);
         return Results.Ok(await SlotsJsonAsync(db, ct));
     }
 
