@@ -38,9 +38,10 @@ public sealed record RoutingOverride
     public double? ConfidenceFloor { get; init; }
 
     /// <summary>
-    /// When non-empty, restricts routing to these "provider/model_id" keys (lowercase provider).
+    /// When set, restricts routing to these "provider/model_id" keys (lowercase provider). Null means
+    /// no list is in force; an empty set means nothing is allowed (the caller refuses before routing).
     /// Compared case-insensitively. Reasoning-continuity pins bypass it (a thinking signature must
-    /// return to its origin model). If no allowed model is reachable the allow-list is ignored so
+    /// return to its origin model). If none of the listed models is reachable the list is ignored so
     /// the request is still served (fail-open on routing).
     /// </summary>
     public IReadOnlySet<string>? AllowedModelKeys { get; init; }

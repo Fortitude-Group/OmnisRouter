@@ -100,9 +100,18 @@ internal static class RoutedRequestHandler
                 decisionLog, pricing, policyState, stopwatch, cancellationToken);
         }
 
+        // Allow-lists that are both set but share no model leave nothing allowed. Refuse rather than let
+        // the scorer's unsatisfiable-list fallback serve a model the policy never named.
+        var routingOverride = BuildRoutingOverride(policyState.Current, tags.Project);
+        if (routingOverride?.AllowedModelKeys is { Count: 0 })
+        {
+            throw new OmnisException(503, "no_routable_models",
+                "The OmnisVigil allow-lists for this request share no model, so nothing is allowed.");
+        }
+
         var keyedProviders = await credentials.ConfiguredProvidersAsync(DefaultTenant, cancellationToken);
         var routingContext = RoutingPipeline.BuildContext(upstreams, defaults, DefaultTenant, keyedProviders, out var upstreamByProvider);
-        var decision = policy.Decide(request, routingContext, BuildRoutingOverride(policyState.Current, tags.Project));
+        var decision = policy.Decide(request, routingContext, routingOverride);
 
         // Final guardrail: refuse (don't silently degrade) if even the chosen model can't serve the
         // request — e.g. a vision request when no reachable model has vision (research.md R2).
@@ -340,14 +349,15 @@ internal static class RoutedRequestHandler
             return null;
         }
 
-        var allowed = policy.AllowedModels;
+        // Null means no list is in force. An empty set means lists were set and nothing is allowed.
+        IReadOnlyList<string>? allowed = policy.AllowedModels.Count > 0 ? policy.AllowedModels : null;
 
         // A tagged request gets the most-restrictive of the tenant-wide list and the project's own
-        // list (their intersection); if only one of the two is set, that one applies.
+        // list (their intersection, which can be empty); if only one of the two is set, that one applies.
         if (!string.IsNullOrEmpty(project)
             && policy.AllowedModelsByProject.TryGetValue(project, out var perProject) && perProject.Count > 0)
         {
-            allowed = allowed.Count > 0
+            allowed = allowed is not null
                 ? allowed.Intersect(perProject, StringComparer.OrdinalIgnoreCase).ToList()
                 : perProject;
         }
@@ -355,9 +365,9 @@ internal static class RoutedRequestHandler
         return new RoutingOverride
         {
             ConfidenceFloor = policy.ConfidenceFloor,
-            AllowedModelKeys = allowed.Count > 0
-                ? new HashSet<string>(allowed, StringComparer.OrdinalIgnoreCase)
-                : null,
+            AllowedModelKeys = allowed is null
+                ? null
+                : new HashSet<string>(allowed, StringComparer.OrdinalIgnoreCase),
         };
     }
 

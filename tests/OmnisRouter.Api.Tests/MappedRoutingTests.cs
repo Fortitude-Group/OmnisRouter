@@ -334,24 +334,117 @@ public class MappedRoutingTests
         Assert.Empty(fake.Hosts);
     }
 
+    private static async Task SeedScorerAsync(ScoredFactory factory)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<OmnisRouterDbContext>();
+        db.RouterTokens.Add(new RouterToken { Id = "t", TenantId = "default", HashedToken = RouterTokenHasher.Hash("tok"), Name = "t", CreatedAt = DateTimeOffset.UnixEpoch });
+        db.ProviderKeys.Add(new ProviderKey { Id = "k", TenantId = "default", Provider = ProviderId.OpenAI, Label = "o", ApiKey = "sk-test", KeyVersion = 1, CreatedAt = DateTimeOffset.UnixEpoch });
+        await db.SaveChangesAsync();
+    }
+
+    private static HttpRequestMessage ChatCompletions() => new(HttpMethod.Post, "/v1/chat/completions")
+    {
+        Content = new StringContent("""{"model":"auto","messages":[{"role":"user","content":"hi"}]}""", Encoding.UTF8, "application/json"),
+        Headers = { Authorization = new("Bearer", "tok") },
+    };
+
+    private static HttpRequestMessage ForProject(HttpRequestMessage request, string project)
+    {
+        request.Headers.Add("X-Omnis-Project", project);
+        return request;
+    }
+
+    private static VigilPolicy Lists(string[] tenant, string[]? payments = null) => new()
+    {
+        AllowedModels = tenant,
+        AllowedModelsByProject = payments is null
+            ? new Dictionary<string, IReadOnlyList<string>>()
+            : new Dictionary<string, IReadOnlyList<string>> { ["payments"] = payments },
+    };
+
+    [Fact]
+    public async Task Disjoint_org_and_project_lists_refuse_the_scorer_path_with_nothing_sent()
+    {
+        var fake = new FakeProviders();
+        using var factory = new ScoredFactory(fake);
+        await SeedScorerAsync(factory);
+        SetPolicy(factory, Lists(["openai/gpt-5.6-terra"], payments: ["anthropic/claude-haiku-4-5"]));
+
+        var response = await factory.CreateClient().SendAsync(ForProject(ChatCompletions(), "payments"));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("no_routable_models", await response.Content.ReadAsStringAsync());
+        Assert.Empty(fake.Hosts);
+    }
+
+    [Fact]
+    public async Task Disjoint_org_and_project_lists_refuse_the_mapped_path_with_nothing_sent()
+    {
+        var fake = new FakeProviders();
+        using var factory = new Factory(fake);
+        await SeedAsync(factory, ("groq", "groq.test"), ("nim", "nim.test"));
+        SetPolicy(factory, Lists(["groq/m"], payments: ["nim/m"]));
+
+        var response = await factory.CreateClient().SendAsync(ForProject(Messages("claude-haiku-4-5"), "payments"));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.Contains("no_mapped_model_available", text);
+        Assert.Contains("not allowed by policy", text);
+        Assert.Empty(fake.Hosts);
+    }
+
+    [Fact]
+    public async Task A_project_list_alone_still_restricts_the_mapped_path()
+    {
+        var fake = new FakeProviders();
+        using var factory = new Factory(fake);
+        await SeedAsync(factory, ("groq", "groq.test"), ("nim", "nim.test"));
+        SetPolicy(factory, Lists([], payments: ["nim/m"]));
+
+        var response = await factory.CreateClient().SendAsync(ForProject(Messages("claude-haiku-4-5"), "payments"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["nim.test"], fake.Hosts);
+    }
+
+    [Fact]
+    public async Task A_tenant_list_alone_still_serves_the_scorer_path()
+    {
+        var fake = new FakeProviders();
+        using var factory = new ScoredFactory(fake);
+        await SeedScorerAsync(factory);
+        SetPolicy(factory, Lists(["openai/gpt-5.6-terra"]));
+
+        var response = await factory.CreateClient().SendAsync(ChatCompletions());
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("openai/gpt-5.6-terra", response.Headers.GetValues("X-Omnis-Model").Single());
+    }
+
+    [Fact]
+    public async Task A_project_list_alone_still_serves_the_scorer_path()
+    {
+        var fake = new FakeProviders();
+        using var factory = new ScoredFactory(fake);
+        await SeedScorerAsync(factory);
+        SetPolicy(factory, Lists([], payments: ["openai/gpt-5.6-terra"]));
+
+        var response = await factory.CreateClient().SendAsync(ForProject(ChatCompletions(), "payments"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("openai/gpt-5.6-terra", response.Headers.GetValues("X-Omnis-Model").Single());
+    }
+
     [Fact]
     public async Task Scorer_path_is_marked_scored_in_the_header_and_the_log()
     {
         var fake = new FakeProviders();
         using var factory = new ScoredFactory(fake);
-        using (var scope = factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<OmnisRouterDbContext>();
-            db.RouterTokens.Add(new RouterToken { Id = "t", TenantId = "default", HashedToken = RouterTokenHasher.Hash("tok"), Name = "t", CreatedAt = DateTimeOffset.UnixEpoch });
-            db.ProviderKeys.Add(new ProviderKey { Id = "k", TenantId = "default", Provider = ProviderId.OpenAI, Label = "o", ApiKey = "sk-test", KeyVersion = 1, CreatedAt = DateTimeOffset.UnixEpoch });
-            await db.SaveChangesAsync();
-        }
+        await SeedScorerAsync(factory);
 
-        var response = await factory.CreateClient().SendAsync(new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")
-        {
-            Content = new StringContent("""{"model":"auto","messages":[{"role":"user","content":"hi"}]}""", Encoding.UTF8, "application/json"),
-            Headers = { Authorization = new("Bearer", "tok") },
-        });
+        var response = await factory.CreateClient().SendAsync(ChatCompletions());
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("scored", response.Headers.GetValues("X-Omnis-Selection").Single());

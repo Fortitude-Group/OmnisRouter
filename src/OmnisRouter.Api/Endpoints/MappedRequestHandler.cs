@@ -60,7 +60,8 @@ internal static class MappedRequestHandler
         {
             // The OmnisVigil allow-list holds here as it does for the scorer. A user-added provider is
             // allowed only when its provider/model key is listed: there is no wildcard.
-            if (allowedModelKeys is { Count: > 0 } && !allowedModelKeys.Contains($"{model.Provider.Value}/{model.ModelId}"))
+            // Only null means unrestricted: an empty set (allow-lists that share nothing) allows nothing.
+            if (allowedModelKeys is not null && !allowedModelKeys.Contains($"{model.Provider.Value}/{model.ModelId}"))
             {
                 throw new CandidateUnavailableException("not allowed by policy");
             }
