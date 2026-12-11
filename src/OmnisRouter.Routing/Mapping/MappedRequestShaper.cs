@@ -16,24 +16,7 @@ public static class MappedRequestShaper
     public static ChatRequest Shape(ChatRequest request, ModelRef target)
     {
         var canThink = target.Supports(ModelCapabilities.Thinking);
-        var changed = false;
-        var messages = new List<Message>(request.Messages.Count);
-
-        foreach (var message in request.Messages)
-        {
-            var kept = message.Parts
-                .Where(p => p is not ThinkingPart t || (canThink && t.OriginProvider == target.Provider))
-                .ToList();
-
-            if (kept.Count == message.Parts.Count || kept.Count == 0)
-            {
-                messages.Add(message);
-                continue;
-            }
-
-            changed = true;
-            messages.Add(message with { Parts = kept });
-        }
+        var messages = Filter(request, t => canThink && t.OriginProvider == target.Provider, out var changed);
 
         if (canThink)
         {
@@ -63,5 +46,57 @@ public static class MappedRequestShaper
             Thinking = null,
             CapabilitiesUsed = request.CapabilitiesUsed & ~ThinkingFlags,
         };
+    }
+
+    /// <summary>
+    /// Removes only the thinking blocks another provider signed, for a request going to
+    /// <paramref name="target"/>. Unattributed thinking is taken as Anthropic's own and kept. The
+    /// thinking config is left alone, so this is safe on the scored path.
+    /// </summary>
+    public static ChatRequest StripForeignThinking(ChatRequest request, ProviderId target)
+    {
+        var messages = Filter(request, t => t.OriginProvider is null || t.OriginProvider == target, out var changed);
+        if (!changed)
+        {
+            return request;
+        }
+
+        var stillSigned = messages.Any(m => m.Parts.OfType<ThinkingPart>().Any(t => t.Signature is not null));
+        return request with
+        {
+            Messages = messages,
+            CapabilitiesUsed = stillSigned
+                ? request.CapabilitiesUsed
+                : request.CapabilitiesUsed & ~RequestCapabilities.ThinkingWithSignature,
+        };
+    }
+
+    /// <summary>
+    /// Keeps the thinking parts <paramref name="keep"/> accepts. A turn left with no parts at all
+    /// (it held nothing but dropped thinking) is removed, since an empty turn is invalid and keeping
+    /// it whole would send the very blocks being dropped.
+    /// </summary>
+    private static List<Message> Filter(ChatRequest request, Func<ThinkingPart, bool> keep, out bool changed)
+    {
+        changed = false;
+        var messages = new List<Message>(request.Messages.Count);
+
+        foreach (var message in request.Messages)
+        {
+            var kept = message.Parts.Where(p => p is not ThinkingPart t || keep(t)).ToList();
+            if (kept.Count == message.Parts.Count)
+            {
+                messages.Add(message);
+                continue;
+            }
+
+            changed = true;
+            if (kept.Count > 0)
+            {
+                messages.Add(message with { Parts = kept });
+            }
+        }
+
+        return messages;
     }
 }

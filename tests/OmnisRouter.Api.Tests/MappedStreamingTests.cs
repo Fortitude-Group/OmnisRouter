@@ -162,7 +162,7 @@ public class MappedStreamingTests
     }
 
     [Fact]
-    public async Task A_foreign_thinking_block_is_dropped_when_the_next_turn_goes_to_anthropic()
+    public async Task A_foreign_thinking_block_is_dropped_when_a_mapped_turn_goes_to_anthropic()
     {
         var fake = new FakeUpstreams();
         using var factory = new Factory(fake);
@@ -186,6 +186,35 @@ public class MappedStreamingTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var sent = Assert.Single(fake.Requests, r => r.Host != "deepseek.test" && r.Host != "groq.test");
+        Assert.DoesNotContain("\"thinking\"", sent.Body);
+        Assert.DoesNotContain("omnis1", sent.Body);
+        Assert.Contains("\"done\"", sent.Body);
+    }
+
+    [Fact]
+    public async Task A_foreign_thinking_block_is_dropped_when_an_unmapped_turn_goes_to_anthropic()
+    {
+        var fake = new FakeUpstreams();
+        using var factory = new Factory(fake);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OmnisRouterDbContext>();
+            db.RouterTokens.Add(new RouterToken { Id = "t", TenantId = "default", HashedToken = RouterTokenHasher.Hash("tok"), Name = "t", CreatedAt = DateTimeOffset.UnixEpoch });
+            db.ProviderKeys.Add(new ProviderKey { Id = "k", TenantId = "default", Provider = ProviderId.Anthropic, Label = "a", ApiKey = "sk-ant-test", KeyVersion = 1, CreatedAt = DateTimeOffset.UnixEpoch });
+            await db.SaveChangesAsync();
+            await factory.Services.GetRequiredService<SlotMapStore>().ReloadAsync(db, default);
+        }
+
+        var response = await factory.CreateClient().SendAsync(Post(
+            """
+            {"model":"claude-sonnet-4-6","max_tokens":50,"messages":[
+              {"role":"user","content":"hi"},
+              {"role":"assistant","content":[{"type":"thinking","thinking":"hmm","signature":"omnis1.deepseek.ds-sig"},{"type":"text","text":"done"}]},
+              {"role":"user","content":"and now?"}]}
+            """));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var sent = Assert.Single(fake.Requests);
         Assert.DoesNotContain("\"thinking\"", sent.Body);
         Assert.DoesNotContain("omnis1", sent.Body);
         Assert.Contains("\"done\"", sent.Body);

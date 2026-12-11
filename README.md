@@ -131,9 +131,13 @@ add models to each slot. In a terminal it's five lines:
 omnisrouter provider add ollama
 omnisrouter provider models ollama --refresh
 omnisrouter provider add groq --key-env GROQ_API_KEY
-omnisrouter map haiku ollama/qwen3-coder:14b groq/llama-4-scout
+omnisrouter map haiku ollama/qwen3-coder:14b groq/openai/gpt-oss-20b
 omnisrouter claude
 ```
+
+The CLI talks to the running router, so it needs the router token. Set
+`OMNISROUTER_TOKEN` (and `OMNISROUTER_URL` if the router isn't on `http://127.0.0.1:8787`), or pass
+`--token` and `--url` each time.
 
 `--key-env` reads the key from an environment variable, and `--key -` reads one line from stdin. Both
 keep it out of your shell history. (`--key <value>` still works but prints a warning.) To add a key
@@ -151,11 +155,14 @@ What to expect:
 - A mapped request gets no session pin. If a model is rate-limited, it's benched for the time the
   provider asked and the next one in the list takes over. If the first model fails before it has
   sent a byte, the fallback is invisible, even on a stream.
-- Every receipt says `mapped`, what the request cost, and what it saved against the Claude model
+- Every mapped receipt says `mapped`, what the request cost, and what it saved against the Claude model
   asked for. Those mapped savings are an estimate against a list price. They're never counted as
   measured savings, here or in the OmnisVigil totals.
 - Mapped receipts stay in the local log. They aren't sent to OmnisVigil until you turn on
   `OmnisVigil:EmitMappedReceipts`, which is off by default.
+- Mapped spend counts towards your local spend, but OmnisVigil budget caps don't see mapped receipts
+  while `EmitMappedReceipts` is off.
+- Receipts held back while that setting is off aren't sent later when you turn it on.
 - If OmnisVigil gives you an allowed-models list, slot chains are held to it, and providers you added
   yourself need to be listed explicitly. If the organisation list and the project list share no
   model, every model is refused.

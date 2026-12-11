@@ -24,7 +24,7 @@ All notable changes to OmnisRouter are recorded here. The format follows
   `OmnisVigil:EmitMappedReceipts` is turned on (off by default).
 - When OmnisVigil sends an allowed-models list, slot chains are held to it. If the organisation and
   project lists share no model, every model is refused.
-- `count_tokens` works for mapped models, as an estimate.
+- `/v1/messages/count_tokens` now answers for all Anthropic-format traffic, as a local estimate.
 
 ### Changed
 

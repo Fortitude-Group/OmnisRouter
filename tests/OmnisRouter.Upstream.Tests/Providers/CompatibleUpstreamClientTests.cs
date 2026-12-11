@@ -247,4 +247,11 @@ public class CompatibleUpstreamClientTests
     {
         public HttpClient CreateClient(string name) => new();
     }
+
+    [Fact]
+    public void The_compatible_handler_does_not_follow_redirects()
+    {
+        using var handler = CompatibleUpstreamServiceCollectionExtensions.CreatePrimaryHandler();
+        Assert.False(handler.AllowAutoRedirect);
+    }
 }

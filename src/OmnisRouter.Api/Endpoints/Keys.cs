@@ -40,11 +40,16 @@ public static class KeysEndpoints
 
         var providerRaw = TryGetString(body, "provider");
         var label = TryGetString(body, "label");
-        var apiKey = TryGetString(body, "api_key");
+        var apiKey = TryGetString(body, "api_key")?.Trim();
 
         if (string.IsNullOrWhiteSpace(label) || string.IsNullOrWhiteSpace(apiKey))
         {
             throw new OmnisException(400, "invalid_request", "provider, label and api_key are required.");
+        }
+
+        if (HeaderText.HasControlCharacter(apiKey))
+        {
+            throw new OmnisException(400, "invalid_request", "api_key can't contain control characters or line breaks.");
         }
 
         if (!ProviderId.TryParse(providerRaw, out var provider)

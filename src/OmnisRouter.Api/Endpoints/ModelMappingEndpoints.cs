@@ -165,7 +165,12 @@ public static class ModelMappingEndpoints
 
         db.ProviderEndpoints.Add(row);
         db.ProviderModels.AddRange(seedModels);
-        var apiKey = Str(body, "api_key");
+        var apiKey = Str(body, "api_key")?.Trim();
+        if (apiKey is not null && HeaderText.HasControlCharacter(apiKey))
+        {
+            throw new OmnisException(400, "invalid_request", "api_key can't contain control characters or line breaks.");
+        }
+
         if (!string.IsNullOrWhiteSpace(apiKey))
         {
             db.ProviderKeys.Add(new ProviderKey
@@ -176,7 +181,7 @@ public static class ModelMappingEndpoints
         }
 
         await db.SaveChangesAsync(ct);
-        await slotMaps.ReloadAsync(db, ct);
+        await slotMaps.ReloadAsync(db, CancellationToken.None);
         var models = await db.ProviderModels.AsNoTracking().Where(m => m.TenantId == Tenant && m.ProviderId == row.Id).ToListAsync(ct);
         return Results.Created($"/v1/providers/{row.Id}", RowJson(row, !string.IsNullOrWhiteSpace(apiKey), models));
     }
@@ -207,7 +212,7 @@ public static class ModelMappingEndpoints
         }
 
         await db.SaveChangesAsync(ct);
-        await slotMaps.ReloadAsync(db, ct);
+        await slotMaps.ReloadAsync(db, CancellationToken.None);
         return Results.Ok(RowJson(row, await HasKeyAsync(db, row.Id, ct), await ModelsAsync(db, row.Id, ct)));
     }
 
@@ -223,8 +228,8 @@ public static class ModelMappingEndpoints
         db.ProviderEndpoints.Remove(row);
         await db.SaveChangesAsync(ct);
         await RenumberAsync(db, ct);
-        await tx.CommitAsync(ct);
-        await slotMaps.ReloadAsync(db, ct);
+        await tx.CommitAsync(CancellationToken.None);
+        await slotMaps.ReloadAsync(db, CancellationToken.None);
         return Results.Ok(new { removed_slot_entries = slots.Count });
     }
 
@@ -261,7 +266,7 @@ public static class ModelMappingEndpoints
         }
 
         await db.SaveChangesAsync(ct);
-        await slotMaps.ReloadAsync(db, ct);
+        await slotMaps.ReloadAsync(db, CancellationToken.None);
         return Results.Ok(RowJson(row, await HasKeyAsync(db, row.Id, ct), await ModelsAsync(db, row.Id, ct)));
     }
 
@@ -293,6 +298,7 @@ public static class ModelMappingEndpoints
             {
                 UpstreamHttpException u => $"{(int)u.Status} {u.Status}",
                 OperationCanceledException => "timed out",
+                InvalidOperationException => "the provider's reply couldn't be read",
                 _ => ex.Message,
             };
             return Results.Ok(new { ok = false, model, latency_ms = (int)stopwatch.ElapsedMilliseconds, error });
@@ -350,6 +356,12 @@ public static class ModelMappingEndpoints
             for (var position = 0; position < items.Count; position++)
             {
                 var item = items[position];
+                if (!HeaderText.IsPrintableAscii(item))
+                {
+                    throw new OmnisException(400, "invalid_request",
+                        $"Entries in the {property.Name} slot must be plain ASCII text with no control characters or line breaks.");
+                }
+
                 var slash = item.IndexOf('/');
                 if (slash <= 0 || slash == item.Length - 1
                     || !ProviderId.TryParse(item[..slash], out var provider) || !known.Contains(provider))
@@ -367,10 +379,10 @@ public static class ModelMappingEndpoints
             await db.SaveChangesAsync(ct);
             db.SlotMapEntries.AddRange(replacement);
             await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
+            await tx.CommitAsync(CancellationToken.None);
         }
 
-        await slotMaps.ReloadAsync(db, ct);
+        await slotMaps.ReloadAsync(db, CancellationToken.None);
         return Results.Ok(await SlotsJsonAsync(db, ct));
     }
 

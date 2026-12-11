@@ -121,6 +121,22 @@ public class MappedRoutingTests
     };
 
     [Fact]
+    public async Task A_requested_model_with_unprintable_characters_is_sanitised_in_the_header()
+    {
+        var fake = new FakeProviders();
+        using var factory = new Factory(fake);
+        await SeedAsync(factory, ("groq", "groq.test"));
+
+        var response = await factory.CreateClient().SendAsync(Messages("claude-haiku-4-5\\r\\nX-Evil: caf\\u00e9"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var header = response.Headers.GetValues("X-Omnis-Requested-Model").Single();
+        Assert.StartsWith("claude-haiku-4-5", header, StringComparison.Ordinal);
+        Assert.All(header, c => Assert.InRange(c, ' ', '~'));
+        Assert.False(response.Headers.Contains("X-Evil"));
+    }
+
+    [Fact]
     public async Task Mapped_haiku_goes_to_the_mapped_provider_with_no_anthropic_key()
     {
         var fake = new FakeProviders();

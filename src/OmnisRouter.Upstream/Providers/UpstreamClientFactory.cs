@@ -27,15 +27,22 @@ public static class CompatibleUpstreamServiceCollectionExtensions
     public static IServiceCollection AddOmnisCompatibleUpstreams(this IServiceCollection services)
     {
         services.AddHttpClient(UpstreamClientFactory.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
-            {
-                PooledConnectionLifetime = TimeSpan.FromMinutes(15),
-                PooledConnectionIdleTimeout = TimeSpan.FromMinutes(5),
-                MaxConnectionsPerServer = 100,
-            });
+            .ConfigurePrimaryHttpMessageHandler(CreatePrimaryHandler);
         services.AddSingleton<IUpstreamClientFactory, UpstreamClientFactory>();
         services.AddSingleton<IModelDiscovery>(sp =>
             new ModelDiscovery(sp.GetRequiredService<IHttpClientFactory>().CreateClient(UpstreamClientFactory.HttpClientName)));
         return services;
     }
+
+    /// <summary>
+    /// The handler behind every user-added provider. Redirects aren't followed, so a provider's key
+    /// header can never be carried on to a host the user didn't name.
+    /// </summary>
+    public static SocketsHttpHandler CreatePrimaryHandler() => new()
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(15),
+        PooledConnectionIdleTimeout = TimeSpan.FromMinutes(5),
+        MaxConnectionsPerServer = 100,
+        AllowAutoRedirect = false,
+    };
 }
