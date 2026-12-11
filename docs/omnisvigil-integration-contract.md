@@ -234,6 +234,24 @@ accept before the router emits it. Because Vigil's schema is closed (unknown fie
 the router keeps emission gated off until the Vigil side lands acceptance, so `schema_version` stays
 1 throughout and no migration window is needed.
 
+### Mapped receipts (slot mapping, 2026-12-11)
+
+Claude Code can now be pointed at models on any provider through slot mapping. Those requests are
+logged as mapped receipts, and three optional fields describe them:
+
+- `selection` is `scored` or `mapped`, and says how the model was chosen.
+- `requested_model` is the model name the client asked for, such as `claude-haiku-4-5`.
+- `mapped_saving_usd` is the saving against that requested model.
+
+`mapped_saving_usd` is an informational figure. It must never count toward the guarantee or toward
+`actual_cost_delta_vs_big_usd`, which is 0 on mapped records. The `reason` enum gains `slot_mapped`,
+and `chosen_provider` widens from the four built-in names to any lowercase slug, because a mapped
+model can sit on a provider the user added.
+
+Vigil's schema is closed, so the router holds mapped records back, and sends none of the new fields,
+until `OmnisVigil:EmitMappedReceipts` is switched on. It stays off until Vigil accepts them. While it
+is off, mapped receipts stay in the local log only and the push cursor moves past them.
+
 ## Work items this contract creates
 
 Router side (this workstream) — all DONE except where noted:

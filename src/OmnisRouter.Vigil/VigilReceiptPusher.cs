@@ -103,7 +103,18 @@ internal sealed class VigilReceiptPusher : BackgroundService
         var records = new JsonArray();
         foreach (var entry in batch)
         {
-            records.Add(IngestRecordMapper.ToRecord(entry, _identity.RouterId, _options.EmitCacheWaste));
+            if (!IngestRecordMapper.ShouldPush(entry, _options.EmitMappedReceipts))
+            {
+                continue; // held back locally; the caller still moves the cursor past it
+            }
+
+            records.Add(IngestRecordMapper.ToRecord(
+                entry, _identity.RouterId, _options.EmitCacheWaste, _options.EmitMappedReceipts));
+        }
+
+        if (records.Count == 0)
+        {
+            return true; // nothing to send, so the cursor may advance over the held-back rows
         }
 
         var body = new JsonObject { ["schema_version"] = 1, ["records"] = records };
