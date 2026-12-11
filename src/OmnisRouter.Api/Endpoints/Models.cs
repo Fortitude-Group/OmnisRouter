@@ -14,7 +14,7 @@ public static class ModelsEndpoint
                 {
                     id = m.ModelId,
                     @object = "model",
-                    owned_by = m.Provider.ToString().ToLowerInvariant(),
+                    owned_by = m.Provider.Value,
                 })
                 .ToArray();
 

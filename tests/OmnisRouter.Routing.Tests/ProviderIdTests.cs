@@ -54,4 +54,39 @@ public class ProviderIdTests
         Assert.Equal("anthropic/claude-haiku-4-5", m.PricingKey);
         Assert.Equal("anthropic/claude-haiku-4-5", m.ToString());
     }
+
+    [Fact]
+    public void Sorts_built_ins_in_enum_order_then_others_by_value()
+    {
+        ProviderId[] ids =
+        [
+            ProviderId.Parse("groq"), ProviderId.OpenRouter, ProviderId.Anthropic,
+            ProviderId.Gemini, ProviderId.OpenAI, ProviderId.Parse("cerebras"),
+        ];
+
+        var sorted = ids.OrderBy(x => x).Select(x => x.Value).ToArray();
+
+        Assert.Equal(["anthropic", "openai", "gemini", "openrouter", "cerebras", "groq"], sorted);
+    }
+
+    [Fact]
+    public void CompareTo_itself_is_zero_and_default_sorts_first()
+    {
+        Assert.Equal(0, ProviderId.Parse("groq").CompareTo(ProviderId.Parse("groq")));
+        Assert.True(default(ProviderId).CompareTo(ProviderId.Anthropic) < 0);
+    }
+
+    [Fact]
+    public void Linq_tie_break_by_provider_does_not_throw()
+    {
+        var items = new[]
+        {
+            (Cost: 1m, Provider: ProviderId.OpenAI),
+            (Cost: 1m, Provider: ProviderId.Anthropic),
+        };
+
+        var first = items.OrderBy(x => x.Cost).ThenBy(x => x.Provider).First();
+
+        Assert.Equal(ProviderId.Anthropic, first.Provider);
+    }
 }

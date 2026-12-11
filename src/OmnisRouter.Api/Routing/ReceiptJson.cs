@@ -16,7 +16,7 @@ public static class ReceiptJson
         {
             alternatives.Add(new JsonObject
             {
-                ["provider"] = alt.Model.Provider.ToString().ToLowerInvariant(),
+                ["provider"] = alt.Model.Provider.Value,
                 ["model_id"] = alt.Model.ModelId,
                 ["predicted_quality"] = alt.PredictedQuality,
                 ["est_cost_usd"] = decimal.ToDouble(alt.EstCostUsd),
@@ -37,7 +37,7 @@ public static class ReceiptJson
             ["reason"] = ToReasonCode(d.Reason),
             ["chosen"] = new JsonObject
             {
-                ["provider"] = d.Chosen.Provider.ToString().ToLowerInvariant(),
+                ["provider"] = d.Chosen.Provider.Value,
                 ["model_id"] = d.Chosen.ModelId,
             },
             ["alternatives"] = alternatives,

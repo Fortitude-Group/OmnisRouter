@@ -210,7 +210,7 @@ public sealed class ClusterScorerPolicy(
         allowed is null || allowed.Count == 0 || allowed.Contains(ModelKey(model));
 
     private static string ModelKey(ModelRef model) =>
-        $"{model.Provider.ToString().ToLowerInvariant()}/{model.ModelId}";
+        $"{model.Provider.Value}/{model.ModelId}";
 
     /// <summary>Find the origin model of a prior thinking signature, if it is in the pool.</summary>
     private static ModelRef? FindContinuityModel(ChatRequest request, IReadOnlyList<ModelRef> pool)

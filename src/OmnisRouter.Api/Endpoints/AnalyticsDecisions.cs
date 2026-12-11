@@ -52,7 +52,7 @@ public static class AnalyticsDecisionsEndpoint
         ["request_hash"] = e.RequestHash,
         ["client_format"] = e.ClientFormat.ToString().ToLowerInvariant(),
         ["cluster_id"] = e.ClusterId,
-        ["chosen_provider"] = e.ChosenProvider.ToString().ToLowerInvariant(),
+        ["chosen_provider"] = e.ChosenProvider.Value,
         ["chosen_model_id"] = e.ChosenModelId,
         ["confidence"] = e.Confidence,
         ["top1_sim"] = e.Top1Sim,

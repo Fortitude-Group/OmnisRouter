@@ -2,9 +2,9 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using OmnisRouter.Core.Abstractions;
-using ProviderId = OmnisRouter.Core.Model.ProviderId;
 using OmnisRouter.Core.Routing;
 using OmnisRouter.Store.Entities;
+using ProviderId = OmnisRouter.Core.Model.ProviderId;
 
 namespace OmnisRouter.Store;
 

@@ -122,7 +122,7 @@ internal static class PolicyTableBuilder
         var scored = new List<(ModelRef Model, double Quality, decimal Cost)>();
         foreach (var model in pool)
         {
-            var key = $"{model.Provider.ToString().ToLowerInvariant()}/{model.ModelId}";
+            var key = $"{model.Provider.Value}/{model.ModelId}";
             var quality = benchResults.Quality(domain, key);
             if (quality is null)
             {
@@ -154,7 +154,7 @@ internal static class PolicyTableBuilder
             var s = survivors[i];
             result.Add(new PolicyOutputCandidateDto
             {
-                Provider = s.Model.Provider.ToString().ToLowerInvariant(),
+                Provider = s.Model.Provider.Value,
                 ModelId = s.Model.ModelId,
                 PredictedQuality = s.Quality,
                 RankByCost = i + 1,

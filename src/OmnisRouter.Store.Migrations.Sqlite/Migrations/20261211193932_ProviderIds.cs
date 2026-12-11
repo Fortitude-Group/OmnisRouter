@@ -75,6 +75,8 @@ namespace OmnisRouter.Store.Migrations.Sqlite.Migrations
                 migrationBuilder.Sql(
                     $"UPDATE \"{table}\" SET \"{column}\" = CASE \"{column}\" " +
                     "WHEN 'anthropic' THEN '0' WHEN 'openai' THEN '1' WHEN 'gemini' THEN '2' WHEN 'openrouter' THEN '3' " +
+                    // A rollback maps any non-built-in provider id to 0 (anthropic), so it is only safe
+                    // before user-added providers exist.
                     "ELSE '0' END;");
             }
 
