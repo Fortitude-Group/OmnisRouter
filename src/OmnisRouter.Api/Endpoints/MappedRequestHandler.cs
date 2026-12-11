@@ -213,8 +213,10 @@ internal static class MappedRequestHandler
     private static void WriteHeaders(HttpResponse response, ModelDecision decision, string requestedModel, IReadOnlyList<ChainAttempt> trail)
     {
         RoutedRequestHandler.WriteReceiptHeaders(response, decision);
-        response.Headers["X-Omnis-Requested-Model"] = Cap(requestedModel, 200);
-        response.Headers["X-Omnis-Fallback"] = Cap(string.Join("; ", trail), 1000);
+        // The requested model comes straight from the client's body, so it is cleaned before it can
+        // break the response headers.
+        response.Headers["X-Omnis-Requested-Model"] = HeaderText.Sanitise(Cap(requestedModel, 200));
+        response.Headers["X-Omnis-Fallback"] = HeaderText.Sanitise(Cap(string.Join("; ", trail), 1000));
     }
 
     private static DecisionLogEntry Entry(

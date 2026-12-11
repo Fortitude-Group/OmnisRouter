@@ -80,6 +80,9 @@ public class ModelMappingEndpointTests
     [InlineData("""{"0":["anthropic/a"]}""")]
     [InlineData("""{"haiku":[1]}""")]
     [InlineData("""{"haiku":[null]}""")]
+    [InlineData("""{"haiku":["anthropic/caf\u00e9"]}""")]
+    [InlineData("""{"haiku":["anthropic/a\r\nX-Evil: 1"]}""")]
+    [InlineData("""{"haiku":["anthropic/a\u0001b"]}""")]
     public async Task Bad_slot_maps_are_rejected(string json)
     {
         using var factory = new OmnisApiFactory();
@@ -387,5 +390,35 @@ public class ModelMappingEndpointTests
         }
 
         Assert.True(factory.Services.GetRequiredService<SlotMapStore>().Current.Chains.ContainsKey(ClaudeSlot.Haiku));
+    }
+
+    [Fact]
+    public async Task Test_hides_the_text_of_an_internal_error()
+    {
+        using var factory = new StubbedFactory(new StubDiscovery(), new InvalidOperationException("secret internals"));
+        var client = Client(factory);
+        await client.PostAsJsonAsync("/v1/providers", new { id = "lan", kind = "openai_compatible", display_name = "LAN", base_url = "http://localhost:8000/v1/", auth = "none" });
+        var failed = await (await client.PostAsJsonAsync("/v1/providers/lan/test", new { model = "m1" })).Content.ReadFromJsonAsync<JsonElement>();
+        Assert.False(failed.GetProperty("ok").GetBoolean());
+        Assert.DoesNotContain("secret", failed.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task Provider_and_key_api_keys_are_trimmed_and_control_characters_refused()
+    {
+        using var factory = new OmnisApiFactory();
+        var client = Client(factory);
+
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/v1/providers",
+            new { id = "cloud", kind = "openai_compatible", display_name = "Cloud", base_url = "https://c.test/v1/", auth = "bearer", api_key = "  sk-cloud \n" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/v1/providers",
+            new { id = "cloud2", kind = "openai_compatible", display_name = "Cloud2", base_url = "https://c.test/v1/", auth = "bearer", api_key = "sk-a\u0001b" })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/v1/keys", new { provider = "openai", label = "o", api_key = "\tsk-openai  " })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/v1/keys", new { provider = "openai", label = "o", api_key = "sk-a\rb" })).StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var keys = scope.ServiceProvider.GetRequiredService<OmnisRouterDbContext>().ProviderKeys.ToList();
+        Assert.Equal(["sk-cloud", "sk-openai"], keys.Select(k => k.ApiKey).Order(StringComparer.Ordinal));
     }
 }
