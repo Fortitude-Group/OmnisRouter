@@ -157,7 +157,7 @@ mapped savings as their own ledger line outside the guarantee, then switch the r
   - slot detection (including `[1m]`, dated and odd names);
   - the fallback walker against fake upstreams (429 with `Retry-After`, 5xx, refusal, first-byte
     timeout, mid-stream failure);
-  - benching and expiry, pinner stickiness, capability skips;
+  - benching and expiry, no pin on the mapped path, capability skips;
   - foreign thinking-signature stripping;
   - preset JSON validation;
   - price maths including unpriced.
