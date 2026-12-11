@@ -100,8 +100,15 @@ namespace OmnisRouter.Store.Migrations.Sqlite.Migrations
                     b.Property<decimal>("EstCostUsd")
                         .HasColumnType("decimal(18,8)");
 
+                    b.Property<string>("FallbackTrail")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("LatencyMs")
                         .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("MappedSavingUsd")
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<double>("Margin")
                         .HasColumnType("REAL");
@@ -118,6 +125,14 @@ namespace OmnisRouter.Store.Migrations.Sqlite.Migrations
 
                     b.Property<string>("RequestHash")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequestedModel")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Selection")
+                        .HasMaxLength(16)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SessionId")
@@ -190,6 +205,53 @@ namespace OmnisRouter.Store.Migrations.Sqlite.Migrations
                     b.ToTable("Installs");
                 });
 
+            modelBuilder.Entity("OmnisRouter.Store.Entities.ProviderEndpointRow", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BaseUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Capabilities")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("FirstByteTimeoutSeconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PresetId")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("TenantId", "Id");
+
+                    b.ToTable("Providers", (string)null);
+                });
+
             modelBuilder.Entity("OmnisRouter.Store.Entities.ProviderKey", b =>
                 {
                     b.Property<string>("Id")
@@ -227,6 +289,38 @@ namespace OmnisRouter.Store.Migrations.Sqlite.Migrations
                     b.HasIndex("TenantId", "Provider");
 
                     b.ToTable("ProviderKeys");
+                });
+
+            modelBuilder.Entity("OmnisRouter.Store.Entities.ProviderModelRow", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProviderId")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ModelId")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Capabilities")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("InputUsdPerMTok")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal?>("OutputUsdPerMTok")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("TenantId", "ProviderId", "ModelId");
+
+                    b.ToTable("ProviderModels");
                 });
 
             modelBuilder.Entity("OmnisRouter.Store.Entities.RouterToken", b =>
@@ -296,6 +390,33 @@ namespace OmnisRouter.Store.Migrations.Sqlite.Migrations
                     b.HasIndex("TenantId");
 
                     b.ToTable("SessionPins");
+                });
+
+            modelBuilder.Entity("OmnisRouter.Store.Entities.SlotMapEntry", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Slot")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ModelId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProviderId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("TenantId", "Slot", "Position");
+
+                    b.ToTable("SlotMapEntries");
                 });
 
             modelBuilder.Entity("OmnisRouter.Store.Entities.Usage", b =>

@@ -4,7 +4,10 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using OmnisRouter.Core.Abstractions;
 using OmnisRouter.Core.Routing;
 using OmnisRouter.Store.Entities;
+using AuthHeaderStyle = OmnisRouter.Core.Model.AuthHeaderStyle;
+using ClaudeSlot = OmnisRouter.Core.Model.ClaudeSlot;
 using ProviderId = OmnisRouter.Core.Model.ProviderId;
+using ProviderKind = OmnisRouter.Core.Model.ProviderKind;
 
 namespace OmnisRouter.Store;
 
@@ -30,6 +33,9 @@ public sealed class OmnisRouterDbContext : DbContext
     public DbSet<SessionPin> SessionPins => Set<SessionPin>();
     public DbSet<DecisionLogEntry> DecisionLogEntries => Set<DecisionLogEntry>();
     public DbSet<VigilPushCursor> VigilPushCursors => Set<VigilPushCursor>();
+    public DbSet<ProviderEndpointRow> ProviderEndpoints => Set<ProviderEndpointRow>();
+    public DbSet<ProviderModelRow> ProviderModels => Set<ProviderModelRow>();
+    public DbSet<SlotMapEntry> SlotMapEntries => Set<SlotMapEntry>();
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
@@ -105,6 +111,37 @@ public sealed class OmnisRouterDbContext : DbContext
             entity.Property(e => e.TagClientName).HasMaxLength(200);
             entity.Property(e => e.TagCommit).HasMaxLength(200);
             entity.Property(e => e.TagBranch).HasMaxLength(200);
+            entity.Property(e => e.Selection).HasMaxLength(16);
+            entity.Property(e => e.RequestedModel).HasMaxLength(200);
+            entity.Property(e => e.MappedSavingUsd).HasColumnType("decimal(18,8)");
+            entity.Property(e => e.FallbackTrail).HasMaxLength(1000);
+        });
+
+        modelBuilder.Entity<ProviderEndpointRow>(entity =>
+        {
+            entity.ToTable("Providers");
+            entity.HasKey(e => new { e.TenantId, e.Id });
+            entity.Property(e => e.Kind).HasConversion<string>().HasMaxLength(32);
+            entity.Property(e => e.Auth).HasConversion<string>().HasMaxLength(16);
+            entity.Property(e => e.DisplayName).HasMaxLength(100);
+            entity.Property(e => e.BaseUrl).HasMaxLength(500);
+            entity.Property(e => e.PresetId).HasMaxLength(32);
+        });
+
+        modelBuilder.Entity<ProviderModelRow>(entity =>
+        {
+            entity.HasKey(e => new { e.TenantId, e.ProviderId, e.ModelId });
+            entity.Property(e => e.ModelId).HasMaxLength(200);
+            entity.Property(e => e.InputUsdPerMTok).HasColumnType("decimal(18,6)");
+            entity.Property(e => e.OutputUsdPerMTok).HasColumnType("decimal(18,6)");
+            entity.Property(e => e.Source).HasMaxLength(16);
+        });
+
+        modelBuilder.Entity<SlotMapEntry>(entity =>
+        {
+            entity.HasKey(e => new { e.TenantId, e.Slot, e.Position });
+            entity.Property(e => e.Slot).HasConversion<string>().HasMaxLength(16);
+            entity.Property(e => e.ModelId).HasMaxLength(200);
         });
 
         modelBuilder.Entity<VigilPushCursor>(entity =>
