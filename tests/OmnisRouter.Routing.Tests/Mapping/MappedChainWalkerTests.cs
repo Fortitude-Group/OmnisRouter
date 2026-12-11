@@ -135,4 +135,39 @@ public class MappedChainWalkerTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             walker.RunAsync<string>(Request(), [A, B], (_, ct) => { ct.ThrowIfCancellationRequested(); return Task.FromResult("x"); }, cts.Token));
     }
+
+    [Fact]
+    public async Task Cancellation_during_the_last_attempt_is_not_reported_as_exhaustion()
+    {
+        var (walker, _, _) = Make();
+        using var cts = new CancellationTokenSource();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            walker.RunAsync<string>(Request(), [A], async (_, _) =>
+            {
+                await cts.CancelAsync();
+                throw new HttpRequestException("dropped");
+            }, cts.Token));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task Non_positive_retry_after_benches_the_default(int seconds)
+    {
+        var (walker, bench, _) = Make();
+        await walker.RunAsync(Request(), [A, B], (m, _) =>
+            m == A ? throw new UpstreamHttpException(HttpStatusCode.TooManyRequests, TimeSpan.FromSeconds(seconds)) : Task.FromResult("ok"), default);
+        Assert.True(bench.IsBenched(A, out _));
+    }
+
+    [Fact]
+    public void A_shorter_bench_never_shortens_an_existing_one()
+    {
+        var time = new ManualTime();
+        var bench = new ProviderBench(time);
+        bench.Bench(A, TimeSpan.FromSeconds(41));
+        bench.Bench(A, TimeSpan.FromSeconds(5));
+        time.Now += TimeSpan.FromSeconds(10);
+        Assert.True(bench.IsBenched(A, out _));
+    }
 }

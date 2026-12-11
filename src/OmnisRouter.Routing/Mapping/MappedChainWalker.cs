@@ -65,7 +65,7 @@ public sealed class MappedChainWalker(ICapabilityGuard guard, ProviderBench benc
             }
             catch (UpstreamHttpException ex) when (ex.Status == HttpStatusCode.TooManyRequests)
             {
-                var wait = ex.RetryAfter ?? DefaultRateLimitBench;
+                var wait = ex.RetryAfter is { } ra && ra > TimeSpan.Zero ? ra : DefaultRateLimitBench;
                 bench.Bench(model, wait);
                 trail.Add(new ChainAttempt(model, $"skipped: 429, benched {Seconds(wait)}s"));
             }
@@ -91,6 +91,7 @@ public sealed class MappedChainWalker(ICapabilityGuard guard, ProviderBench benc
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         throw new NoMappedModelAvailableException(trail);
     }
 

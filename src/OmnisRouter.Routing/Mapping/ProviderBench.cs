@@ -9,12 +9,17 @@ public sealed class ProviderBench(TimeProvider? time = null)
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _until = new(StringComparer.OrdinalIgnoreCase);
 
-    public void Bench(ModelRef model, TimeSpan duration) => _until[model.ToString()] = _time.GetUtcNow() + duration;
+    public void Bench(ModelRef model, TimeSpan duration)
+    {
+        var until = _time.GetUtcNow() + duration;
+        _until.AddOrUpdate(model.ToString(), until, (_, existing) => existing > until ? existing : until);
+    }
 
     public bool IsBenched(ModelRef model, out TimeSpan remaining)
     {
         remaining = TimeSpan.Zero;
-        if (!_until.TryGetValue(model.ToString(), out var until))
+        var key = model.ToString();
+        if (!_until.TryGetValue(key, out var until))
         {
             return false;
         }
@@ -22,7 +27,7 @@ public sealed class ProviderBench(TimeProvider? time = null)
         var left = until - _time.GetUtcNow();
         if (left <= TimeSpan.Zero)
         {
-            _until.TryRemove(model.ToString(), out _);
+            _until.TryRemove(new KeyValuePair<string, DateTimeOffset>(key, until));
             return false;
         }
 

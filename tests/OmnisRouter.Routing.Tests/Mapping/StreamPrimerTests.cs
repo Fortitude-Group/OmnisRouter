@@ -58,4 +58,30 @@ public class StreamPrimerTests
 
         Assert.Equal([1, 2], items);
     }
+
+    private static async IAsyncEnumerable<int> DeafSource(TimeSpan delay)
+    {
+        await Task.Delay(delay);
+        yield return 1;
+    }
+
+    private sealed class ThrowingSource : IAsyncEnumerable<int>
+    {
+        public IAsyncEnumerator<int> GetAsyncEnumerator(CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("no enumerator");
+    }
+
+    [Fact]
+    public async Task First_item_arriving_after_the_timer_fired_is_still_a_timeout()
+    {
+        await Assert.ThrowsAsync<TimeoutException>(() =>
+            StreamPrimer.PrimeAsync(DeafSource(TimeSpan.FromMilliseconds(400)), TimeSpan.FromMilliseconds(50), default));
+    }
+
+    [Fact]
+    public async Task Enumerator_creation_failure_is_rethrown()
+    {
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            StreamPrimer.PrimeAsync(new ThrowingSource(), TimeSpan.FromSeconds(5), default));
+    }
 }

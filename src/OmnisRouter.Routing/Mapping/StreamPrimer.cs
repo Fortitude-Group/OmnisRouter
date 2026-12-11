@@ -13,7 +13,17 @@ public static class StreamPrimer
         IAsyncEnumerable<T> source, TimeSpan firstByteTimeout, CancellationToken cancellationToken)
     {
         var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var enumerator = source.GetAsyncEnumerator(cts.Token);
+        IAsyncEnumerator<T> enumerator;
+        try
+        {
+            enumerator = source.GetAsyncEnumerator(cts.Token);
+        }
+        catch
+        {
+            cts.Dispose();
+            throw;
+        }
+
         cts.CancelAfter(firstByteTimeout);
 
         bool hasFirst;
@@ -35,6 +45,14 @@ public static class StreamPrimer
         }
 
         cts.CancelAfter(Timeout.InfiniteTimeSpan);
+        if (cts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            // The timer fired before it was disarmed, so the timeout stands.
+            await enumerator.DisposeAsync().ConfigureAwait(false);
+            cts.Dispose();
+            throw new TimeoutException($"No response within {firstByteTimeout.TotalSeconds:0}s.");
+        }
+
         return Replay(enumerator, hasFirst, cts);
     }
 
