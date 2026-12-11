@@ -186,7 +186,7 @@ public sealed class RouterManagementClientTests
         using var http = ClientFor(server);
         var client = new RouterManagementClient(http, "tok");
 
-        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => client.CreateKeyAsync("openai", "l", "k"));
+        var ex = await Assert.ThrowsAsync<RouterApiException>(() => client.CreateKeyAsync("openai", "l", "k"));
 
         Assert.Contains("401", ex.Message);
         Assert.Contains("bad token", ex.Message);

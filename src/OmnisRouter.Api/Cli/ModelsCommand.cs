@@ -12,8 +12,9 @@ internal static class ModelsCommand
     public const string Usage = """
         omnisrouter provider presets
         omnisrouter provider list
-        omnisrouter provider add <preset> [--key <key>]
-        omnisrouter provider add --custom <base-url> --kind openai|anthropic --id <id> [--name <name>] [--auth bearer|x_api_key|none] [--key <key>]
+        omnisrouter provider add <preset> [--key-env <VAR> | --key - | --key <key>]
+        omnisrouter provider add --custom <base-url> --kind openai|anthropic --id <id> [--name <name>] [--auth bearer|x_api_key|none] [--key-env <VAR> | --key - | --key <key>]
+        omnisrouter provider key <id> --key-env <VAR> | --key - | --key <key>
         omnisrouter provider test <id> [--model <model>]
         omnisrouter provider models <id> [--refresh]
         omnisrouter provider remove <id>
@@ -22,14 +23,23 @@ internal static class ModelsCommand
         omnisrouter map clear <slot>
         omnisrouter claude [claude arguments...]
 
+        Prefer --key-env (reads the key from an environment variable) or --key - (reads one line from stdin).
+        A key given as --key <key> stays in your shell history and is visible in process lists.
         Every command takes --url <router url> and --token <router token>, or reads OMNISROUTER_URL and OMNISROUTER_TOKEN.
         """;
 
     public static bool Handles(string[] args) => args.Length > 0 && args[0] is "provider" or "map" or "claude";
 
-    public static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error, Func<string, string?> env)
+    public static async Task<int> RunAsync(
+        string[] args, TextWriter output, TextWriter error, Func<string, string?> env,
+        TextReader? input = null, HttpMessageHandler? handler = null)
     {
-        var (positional, options) = Split(args);
+        if (!TrySplit(args, out var positional, out var options, out var problem))
+        {
+            error.WriteLine(problem);
+            return 1;
+        }
+
         var url = options.GetValueOrDefault("url") ?? env("OMNISROUTER_URL") ?? "http://127.0.0.1:8787";
         var token = options.GetValueOrDefault("token") ?? env("OMNISROUTER_TOKEN");
         if (string.IsNullOrWhiteSpace(token))
@@ -38,18 +48,18 @@ internal static class ModelsCommand
             return 1;
         }
 
-        if (positional[0] == "claude")
-        {
-            return RunClaude(url, token, ClaudeArguments(args), error);
-        }
-
         if (!Uri.TryCreate(url, UriKind.Absolute, out var baseUri) || baseUri.Scheme is not ("http" or "https"))
         {
             error.WriteLine("The router URL must be an http or https address.");
             return 1;
         }
 
-        using var http = new HttpClient { BaseAddress = baseUri };
+        if (positional[0] == "claude")
+        {
+            return RunClaude(url, token, ClaudeArguments(args), error);
+        }
+
+        using var http = handler is null ? new HttpClient { BaseAddress = baseUri } : new HttpClient(handler, disposeHandler: false) { BaseAddress = baseUri };
         var client = new RouterManagementClient(http, token);
 
         try
@@ -58,15 +68,21 @@ internal static class ModelsCommand
             {
                 ("provider", "presets") => await PresetsAsync(client, output),
                 ("provider", "list") => await ListAsync(client, output),
-                ("provider", "add") => await AddAsync(client, positional, options, output, error),
+                ("provider", "add") => await AddAsync(client, positional, options, output, error, env, input),
+                ("provider", "key") when positional.Count > 2 => await KeyAsync(client, positional[2], options, output, error, env, input),
                 ("provider", "test") when positional.Count > 2 => await TestAsync(client, positional[2], options, output),
-                ("provider", "models") when positional.Count > 2 => await ModelsAsync(client, positional[2], options.ContainsKey("refresh"), output),
+                ("provider", "models") when positional.Count > 2 => await ModelsAsync(client, positional[2], options.ContainsKey("refresh"), output, error),
                 ("provider", "remove") when positional.Count > 2 => await RemoveAsync(client, positional[2], output),
                 ("map", "show") => await ShowAsync(client, output),
                 ("map", "clear") when positional.Count > 2 => await SetSlotAsync(client, positional[2], [], output, error),
                 ("map", { } slot) when positional.Count > 2 => await SetSlotAsync(client, slot, positional.Skip(2).ToList(), output, error),
                 _ => UsageError(error),
             };
+        }
+        catch (RouterApiException ex)
+        {
+            error.WriteLine($"Router said {ex.Code}: {ex.ServerMessage}");
+            return 1;
         }
         catch (HttpRequestException ex)
         {
@@ -96,8 +112,15 @@ internal static class ModelsCommand
         return 0;
     }
 
-    private static async Task<int> AddAsync(RouterManagementClient client, List<string> positional, Dictionary<string, string> options, TextWriter output, TextWriter error)
+    private static async Task<int> AddAsync(
+        RouterManagementClient client, List<string> positional, Dictionary<string, string> options, TextWriter output, TextWriter error,
+        Func<string, string?> env, TextReader? input)
     {
+        if (!TryReadKey(options, env, input, error, out var key))
+        {
+            return 1;
+        }
+
         ProviderInfo added;
         if (options.TryGetValue("custom", out var baseUrl))
         {
@@ -109,11 +132,11 @@ internal static class ModelsCommand
 
             added = await client.AddCustomProviderAsync(
                 id, $"{kind}_compatible", options.GetValueOrDefault("name") ?? id, baseUrl,
-                options.GetValueOrDefault("auth") ?? "bearer", options.GetValueOrDefault("key"));
+                options.GetValueOrDefault("auth") ?? "bearer", key);
         }
         else if (positional.Count > 2)
         {
-            added = await client.AddProviderFromPresetAsync(positional[2], options.GetValueOrDefault("key"));
+            added = await client.AddProviderFromPresetAsync(positional[2], key);
         }
         else
         {
@@ -123,10 +146,68 @@ internal static class ModelsCommand
         output.WriteLine($"Added {added.DisplayName} as '{added.Id}'.");
         if (!added.IsLocal && !added.HasKey)
         {
-            output.WriteLine($"It has no key yet. Run: omnisrouter provider add {added.Id} --key <key>, or add one in the tray.");
+            output.WriteLine($"It has no key yet. Run: omnisrouter provider key {added.Id} --key-env <VAR>, or add one in the tray.");
         }
 
         return 0;
+    }
+
+    private static async Task<int> KeyAsync(
+        RouterManagementClient client, string id, Dictionary<string, string> options, TextWriter output, TextWriter error,
+        Func<string, string?> env, TextReader? input)
+    {
+        if (!TryReadKey(options, env, input, error, out var key))
+        {
+            return 1;
+        }
+
+        if (key is null)
+        {
+            error.WriteLine("Give the key with --key-env <VAR>, --key - (stdin) or --key <key>.");
+            return 1;
+        }
+
+        await client.CreateKeyAsync(id, $"{id} (cli)", key);
+        output.WriteLine($"Saved a key for '{id}'.");
+        return 0;
+    }
+
+    /// <summary>--key-env VAR, then --key - (one stdin line), then --key value (warns). Never prints the key.</summary>
+    private static bool TryReadKey(Dictionary<string, string> options, Func<string, string?> env, TextReader? input, TextWriter error, out string? key)
+    {
+        key = null;
+        if (options.TryGetValue("key-env", out var variable))
+        {
+            key = env(variable);
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                error.WriteLine($"The environment variable {variable} is not set or is empty.");
+                return false;
+            }
+
+            return true;
+        }
+
+        if (!options.TryGetValue("key", out var value))
+        {
+            return true;
+        }
+
+        if (value == "-")
+        {
+            key = (input ?? Console.In).ReadLine()?.Trim();
+            if (string.IsNullOrEmpty(key))
+            {
+                error.WriteLine("No key arrived on stdin.");
+                return false;
+            }
+
+            return true;
+        }
+
+        error.WriteLine("Warning: a key on the command line stays in your shell history and process list. Prefer --key-env <VAR> or --key - (stdin).");
+        key = value;
+        return true;
     }
 
     private static async Task<int> TestAsync(RouterManagementClient client, string id, Dictionary<string, string> options, TextWriter output)
@@ -138,14 +219,14 @@ internal static class ModelsCommand
         return result.Ok ? 0 : 2;
     }
 
-    private static async Task<int> ModelsAsync(RouterManagementClient client, string id, bool refresh, TextWriter output)
+    private static async Task<int> ModelsAsync(RouterManagementClient client, string id, bool refresh, TextWriter output, TextWriter error)
     {
         var provider = refresh
             ? await client.RefreshModelsAsync(id)
             : (await client.ListProvidersAsync()).FirstOrDefault(p => p.Id == id);
         if (provider is null)
         {
-            output.WriteLine($"No provider called '{id}'.");
+            error.WriteLine($"No provider called '{id}'.");
             return 1;
         }
 
@@ -189,15 +270,26 @@ internal static class ModelsCommand
         return 0;
     }
 
-    /// <summary>Everything after `claude` except --url and --token and the value after each.</summary>
+    /// <summary>Everything after `claude` except --url/--token (and their values, or =value forms), up to a bare `--`.</summary>
     internal static string[] ClaudeArguments(string[] args)
     {
         var kept = new List<string>();
         for (var i = 1; i < args.Length; i++)
         {
+            if (args[i] == "--")
+            {
+                kept.AddRange(args.Skip(i));
+                break;
+            }
+
             if (args[i] is "--url" or "--token")
             {
                 i++;
+                continue;
+            }
+
+            if (args[i].StartsWith("--url=", StringComparison.Ordinal) || args[i].StartsWith("--token=", StringComparison.Ordinal))
+            {
                 continue;
             }
 
@@ -238,24 +330,50 @@ internal static class ModelsCommand
         return 1;
     }
 
-    private static (List<string> Positional, Dictionary<string, string> Options) Split(string[] args)
+    private static bool TrySplit(string[] args, out List<string> positional, out Dictionary<string, string> options, out string problem)
     {
-        var positional = new List<string>();
-        var options = new Dictionary<string, string>(StringComparer.Ordinal);
+        positional = [];
+        options = new Dictionary<string, string>(StringComparer.Ordinal);
+        problem = string.Empty;
+        var isClaude = args.Length > 0 && args[0] == "claude";
         for (var i = 0; i < args.Length; i++)
         {
-            if (args[i].StartsWith("--", StringComparison.Ordinal))
+            if (isClaude && args[i] == "--")
             {
-                var name = args[i][2..];
-                var hasValue = i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal) && name is not "refresh";
-                options[name] = hasValue ? args[++i] : "true";
+                break;
+            }
+
+            if (!args[i].StartsWith("--", StringComparison.Ordinal) || args[i].Length == 2)
+            {
+                positional.Add(args[i]);
+                continue;
+            }
+
+            var name = args[i][2..];
+            var equals = name.IndexOf('=');
+            if (equals >= 0)
+            {
+                options[name[..equals]] = name[(equals + 1)..];
+            }
+            else if (name == "refresh")
+            {
+                options[name] = "true";
+            }
+            else if (i + 1 < args.Length && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
+            {
+                options[name] = args[++i];
+            }
+            else if (isClaude && name is not ("url" or "token"))
+            {
+                continue; // a claude flag of its own, not ours
             }
             else
             {
-                positional.Add(args[i]);
+                problem = $"--{name} needs a value.";
+                return false;
             }
         }
 
-        return (positional, options);
+        return true;
     }
 }

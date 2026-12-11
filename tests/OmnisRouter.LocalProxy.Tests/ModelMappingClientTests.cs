@@ -121,7 +121,7 @@ public class ModelMappingClientTests
     public async Task Surfaces_a_502_from_refresh()
     {
         var stub = new Stub("""{"error":{"code":"upstream_unreachable"}}""", HttpStatusCode.BadGateway);
-        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => Client(stub).RefreshModelsAsync("groq"));
+        var ex = await Assert.ThrowsAsync<RouterApiException>(() => Client(stub).RefreshModelsAsync("groq"));
         Assert.Contains("502", ex.Message);
     }
 
@@ -147,5 +147,46 @@ public class ModelMappingClientTests
     public void Free_local_models_say_local()
     {
         Assert.Equal("local", new ProviderModelInfo("m", 0m, 0m, "discovered").PriceTag(local: true));
+    }
+}
+
+public class RouterApiExceptionTests
+{
+    private sealed class Fixed(string body, HttpStatusCode status) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+    }
+
+    private static RouterManagementClient Client(string body, HttpStatusCode status) =>
+        new(new HttpClient(new Fixed(body, status)) { BaseAddress = new Uri("http://127.0.0.1:8787") }, "tok");
+
+    [Theory]
+    [InlineData(400, "invalid_request", "bad")]
+    [InlineData(502, "upstream_unreachable", "down")]
+    public async Task Parses_the_error_envelope(int status, string code, string message)
+    {
+        var ex = await Assert.ThrowsAsync<RouterApiException>(() =>
+            Client("{\"error\":{\"code\":\"" + code + "\",\"message\":\"" + message + "\"}}", (HttpStatusCode)status).GetSlotsAsync());
+        Assert.Equal(status, ex.Status);
+        Assert.Equal(code, ex.Code);
+        Assert.Equal(message, ex.ServerMessage);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<html>")]
+    [InlineData("{\"error\":\"flat\"}")]
+    public async Task Falls_back_to_the_raw_status(string body)
+    {
+        var ex = await Assert.ThrowsAsync<RouterApiException>(() => Client(body, HttpStatusCode.Unauthorized).GetSlotsAsync());
+        Assert.Equal(401, ex.Status);
+        Assert.Equal("401", ex.Code);
+    }
+
+    [Fact]
+    public async Task Create_key_rejects_a_blank_provider()
+    {
+        await Assert.ThrowsAnyAsync<ArgumentException>(() => Client("{}", HttpStatusCode.OK).CreateKeyAsync(" ", "l", "k"));
     }
 }

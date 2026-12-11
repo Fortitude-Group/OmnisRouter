@@ -73,6 +73,7 @@ public sealed class RouterManagementClient
 
     public async Task<ProviderKeyInfo> CreateKeyAsync(string provider, string label, string apiKey, CancellationToken ct = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
         var body = JsonContent.Create(new { provider = provider.ToLowerInvariant(), label, api_key = apiKey });
         using var response = await SendAsync(HttpMethod.Post, "/v1/keys", body, ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
@@ -222,7 +223,7 @@ public sealed class RouterManagementClient
     private static async Task<Exception> FailureAsync(HttpResponseMessage response, CancellationToken ct)
     {
         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        return new HttpRequestException($"Router returned {(int)response.StatusCode} ({response.StatusCode}): {body}");
+        return RouterApiException.From(response.StatusCode, body);
     }
 
     private sealed record RemovedDto([property: JsonPropertyName("removed_slot_entries")] int RemovedSlotEntries);
