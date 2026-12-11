@@ -284,6 +284,10 @@ public class MappedRoutingTests
         var entry = await SingleLogEntryAsync(factory);
         Assert.Equal(400, entry.ActualCacheReadTokens);
         Assert.Equal((1000 * 0.10m + 100 * 0.50m) / 1_000_000m, entry.ActualCostUsd);
+
+        // Haiku on the same usage, with the 400 cached tokens taken out of the prompt once:
+        // 600 input at 0.001/1k + 400 cache reads at 0.0001/1k + 100 output at 0.005/1k = 0.00114.
+        Assert.Equal(0.00114m - 0.00015m, entry.MappedSavingUsd);
     }
 
     [Fact]

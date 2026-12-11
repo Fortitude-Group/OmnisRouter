@@ -54,6 +54,7 @@ internal static class MappedRequestHandler
         var tried = new List<ModelRef>();
         IReadOnlyList<ChainAttempt>? finalTrail = null;
         ModelRef? answered = null;
+        var successLogged = false;
 
         void Admit(ModelRef model)
         {
@@ -110,6 +111,7 @@ internal static class MappedRequestHandler
             var entry = Entry(request, chosen, requestHash, answer.Value.Usage, tags, pricing, snapshot, requestedModel, answer.Trail, stopwatch, cancellationToken);
             policyState.RecordSpend(tags.Project, entry.ActualCostUsd ?? 0m);
             await decisionLog.AppendAsync(entry, cancellationToken);
+            successLogged = true;
             var json = adapter.ToClientResponse(answer.Value, chosen);
             return Results.Content(json.GetRawText(), "application/json");
         }
@@ -122,6 +124,12 @@ internal static class MappedRequestHandler
         }
         catch (Exception ex)
         {
+            if (successLogged)
+            {
+                // The success row is already written (ToClientResponse failed after it): don't add a second.
+                throw;
+            }
+
             // Matches the scorer: a disconnect logs Cancelled, anything else UpstreamError, then rethrows.
             var cancelled = ex is OperationCanceledException && cancellationToken.IsCancellationRequested;
             var trail = finalTrail ?? PartialTrail(tried, cancelled ? "cancelled" : "failed");
@@ -222,7 +230,7 @@ internal static class MappedRequestHandler
         var entry = RoutedRequestHandler.BuildLogEntry(request, decision, requestHash, outcome, stopwatch.ElapsedMilliseconds, usage: null, tags, pricing);
 
         var cost = usage is null ? null : MappedPricing.CostUsd(decision.Chosen, usage, snapshot, pricing);
-        var requested = usage is null ? null : MappedPricing.RequestedCostUsd(requestedModel, usage, pricing);
+        var requested = usage is null ? null : MappedPricing.RequestedCostUsd(requestedModel, decision.Chosen, usage, snapshot, pricing);
 
         return entry with
         {
