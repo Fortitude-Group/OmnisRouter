@@ -3,6 +3,7 @@ using OmnisRouter.Adapters.Gemini;
 using OmnisRouter.Adapters.OpenAI;
 using OmnisRouter.Api.Auth;
 using OmnisRouter.Api.Endpoints;
+using OmnisRouter.Api.Mapping;
 using OmnisRouter.Api.Middleware;
 using OmnisRouter.Api.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -77,6 +78,10 @@ builder.Services.AddOmnisAnthropicUpstream();
 builder.Services.AddOmnisGeminiUpstream();
 builder.Services.AddOmnisOpenRouterUpstream();
 
+// Claude slot mapping: user-added providers, the slot-map snapshot, the rate-limit bench and the
+// fallback walker (spec 2026-12-11).
+builder.Services.AddOmnisSlotMapping();
+
 // Router-side image fetch+inline for providers that can't dereference a remote image URL.
 // SSRF-guarded: connect-time IP validation (blocks private/link-local + DNS-rebinding), no redirects.
 builder.Services.AddHttpClient<IImageMaterializer, ImageMaterializer>()
@@ -97,6 +102,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<OmnisRouterDbContext>();
     db.Database.Migrate();
+    scope.ServiceProvider.GetRequiredService<SlotMapStore>().ReloadAsync(db, CancellationToken.None).GetAwaiter().GetResult();
 
     var bootstrapToken = app.Configuration["Omnis:BootstrapToken"];
     if (!string.IsNullOrWhiteSpace(bootstrapToken) && !db.RouterTokens.Any())
