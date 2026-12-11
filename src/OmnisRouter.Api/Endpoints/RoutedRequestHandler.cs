@@ -113,6 +113,9 @@ internal static class RoutedRequestHandler
         var routingContext = RoutingPipeline.BuildContext(upstreams, defaults, DefaultTenant, keyedProviders, out var upstreamByProvider);
         var decision = policy.Decide(request, routingContext, routingOverride);
 
+        // A thinking block another provider signed (an earlier mapped turn) can't be replayed here.
+        request = MappedRequestShaper.StripForeignThinking(request, decision.Chosen.Provider);
+
         // Final guardrail: refuse (don't silently degrade) if even the chosen model can't serve the
         // request — e.g. a vision request when no reachable model has vision (research.md R2).
         if (guard.Check(request, decision.Chosen) is { Allowed: false, Code: { } code, Message: { } message })

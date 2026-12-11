@@ -62,4 +62,59 @@ public class MappedRequestShaperTests
         var plain = new ChatRequest { Messages = [new Message(Role.User, [new TextPart("q")])], OriginFormat = ClientFormat.Anthropic };
         Assert.Same(plain, MappedRequestShaper.Shape(plain, new ModelRef(ProviderId.Parse("groq"), "x")));
     }
+
+    private static ChatRequest ThinkingOnlyTurn() => new()
+    {
+        OriginFormat = ClientFormat.Anthropic,
+        CapabilitiesUsed = RequestCapabilities.Thinking | RequestCapabilities.ThinkingWithSignature,
+        Messages =
+        [
+            new Message(Role.User, [new TextPart("q")]),
+            new Message(Role.Assistant, [new ThinkingPart { Text = "d", Signature = "sig-deepseek", OriginProvider = DeepSeek }]),
+            new Message(Role.User, [new TextPart("next")]),
+        ],
+    };
+
+    [Fact]
+    public void A_turn_that_was_only_foreign_thinking_is_dropped_not_kept_whole()
+    {
+        var target = new ModelRef(ProviderId.Anthropic, "claude-opus-5-5") { Capabilities = ModelCapabilities.Thinking };
+        var shaped = MappedRequestShaper.Shape(ThinkingOnlyTurn(), target);
+        Assert.Equal(2, shaped.Messages.Count);
+        Assert.Empty(shaped.Messages.SelectMany(m => m.Parts).OfType<ThinkingPart>());
+    }
+
+    [Fact]
+    public void StripForeignThinking_keeps_the_targets_own_and_unattributed_thinking()
+    {
+        var request = WithThinking() with
+        {
+            Messages =
+            [
+                .. WithThinking().Messages,
+                new Message(Role.Assistant, [new ThinkingPart { Text = "x", Signature = "s" }, new TextPart("y")]),
+            ],
+        };
+        var stripped = MappedRequestShaper.StripForeignThinking(request, ProviderId.Anthropic);
+        Assert.Equal("sig-anthropic", Assert.Single(stripped.Messages[1].Parts.OfType<ThinkingPart>()).Signature);
+        Assert.Single(stripped.Messages[3].Parts.OfType<ThinkingPart>());
+        Assert.NotNull(stripped.Thinking);
+        Assert.Equal(request.CapabilitiesUsed, stripped.CapabilitiesUsed);
+    }
+
+    [Fact]
+    public void StripForeignThinking_leaves_a_request_with_nothing_foreign_untouched()
+    {
+        var request = ThinkingOnlyTurn();
+        Assert.Same(request, MappedRequestShaper.StripForeignThinking(request, DeepSeek));
+    }
+
+    [Fact]
+    public void StripForeignThinking_drops_a_turn_that_was_only_foreign_thinking_and_clears_the_signature_flag()
+    {
+        var stripped = MappedRequestShaper.StripForeignThinking(ThinkingOnlyTurn(), ProviderId.Anthropic);
+        Assert.Equal(2, stripped.Messages.Count);
+        Assert.False(stripped.CapabilitiesUsed.HasFlag(RequestCapabilities.ThinkingWithSignature));
+        Assert.True(stripped.CapabilitiesUsed.HasFlag(RequestCapabilities.Thinking));
+    }
 }
