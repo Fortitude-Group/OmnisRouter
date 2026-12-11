@@ -4,6 +4,32 @@ All notable changes to OmnisRouter are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - unreleased
+
+### Added
+
+- Model slot mapping for Claude Code. Send Fable, Opus, Sonnet or Haiku to any model you choose, as an
+  ordered list per slot. A rate-limited or failing model is benched and the next one answers, and a
+  stream that fails before its first byte falls back without the client noticing.
+- Provider presets for NVIDIA NIM, Groq, Cerebras, DeepSeek, Kimi, Z.ai, Mistral, Together AI and
+  Fireworks AI, plus Ollama and LM Studio for local models. Custom OpenAI-compatible and
+  Anthropic-compatible endpoints can be added too.
+- A Models window in the tray, and `omnisrouter provider`, `omnisrouter map` and `omnisrouter claude`
+  on the command line. Keys go in with `--key-env <VAR>` or `--key -`. `--key <value>` still works
+  but warns, because it lands in shell history.
+- Thinking signatures are tagged with the provider that produced them, and a foreign thinking block
+  is removed when a later turn goes elsewhere.
+- Mapped receipts say `mapped` with their cost and an estimated saving against the Claude model
+  asked for. The saving is kept apart from measured savings. They stay in the local log until
+  `OmnisVigil:EmitMappedReceipts` is turned on (off by default).
+- When OmnisVigil sends an allowed-models list, slot chains are held to it. If the organisation and
+  project lists share no model, every model is refused.
+- `count_tokens` works for mapped models, as an estimate.
+
+### Changed
+
+- A request for a slot you haven't mapped still goes to the scorer, as before.
+
 ## [0.2.0] - unreleased
 
 ### Added
