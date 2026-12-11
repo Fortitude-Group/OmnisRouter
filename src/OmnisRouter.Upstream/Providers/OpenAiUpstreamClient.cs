@@ -42,7 +42,7 @@ public sealed class OpenAiUpstreamClient : IUpstreamClient
         using var httpResponse = await _httpClient
             .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
-        httpResponse.EnsureSuccessStatusCode();
+        UpstreamResponse.EnsureSuccess(httpResponse);
 
         var wireResponse = await httpResponse.Content
             .ReadFromJsonAsync<OpenAiChatCompletionResponse>(JsonOptions, cancellationToken)
@@ -68,7 +68,7 @@ public sealed class OpenAiUpstreamClient : IUpstreamClient
         using var httpResponse = await _httpClient
             .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
-        httpResponse.EnsureSuccessStatusCode();
+        UpstreamResponse.EnsureSuccess(httpResponse);
 
         yield return new StreamMessageStart(model);
 
