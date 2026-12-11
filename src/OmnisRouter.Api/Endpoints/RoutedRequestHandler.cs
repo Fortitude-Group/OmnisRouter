@@ -92,6 +92,7 @@ internal static class RoutedRequestHandler
             var services = http.RequestServices;
             return await MappedRequestHandler.ExecuteAsync(
                 http, adapter, request, requestHash, tags, chain, snapshot,
+                BuildRoutingOverride(policyState.Current, tags.Project)?.AllowedModelKeys,
                 upstreams.GroupBy(u => u.Provider).ToDictionary(g => g.Key, g => g.First()),
                 services.GetRequiredService<IUpstreamClientFactory>(),
                 credentials, materializer,

@@ -35,6 +35,7 @@ internal static class MappedRequestHandler
         RoutedRequestHandler.AttributionTags tags,
         IReadOnlyList<ModelRef> chain,
         SlotMapSnapshot snapshot,
+        IReadOnlySet<string>? allowedModelKeys,
         IReadOnlyDictionary<ProviderId, IUpstreamClient> builtIns,
         IUpstreamClientFactory factory,
         IProviderCredentialResolver credentials,
@@ -48,17 +49,37 @@ internal static class MappedRequestHandler
     {
         var requestedModel = request.Model ?? string.Empty;
 
+        // Models the walker has handed to an attempt, so a failure it doesn't catch (a disconnect, a
+        // bad response body) can still be logged with how far the chain got.
+        var tried = new List<ModelRef>();
+        IReadOnlyList<ChainAttempt>? finalTrail = null;
+        ModelRef? answered = null;
+
+        void Admit(ModelRef model)
+        {
+            // The OmnisVigil allow-list holds here as it does for the scorer. A user-added provider is
+            // allowed only when its provider/model key is listed: there is no wildcard.
+            if (allowedModelKeys is { Count: > 0 } && !allowedModelKeys.Contains($"{model.Provider.Value}/{model.ModelId}"))
+            {
+                throw new CandidateUnavailableException("not allowed by policy");
+            }
+
+            tried.Add(model);
+        }
+
         try
         {
             if (request.Stream)
             {
                 var result = await walker.RunAsync(request, chain, async (model, token) =>
                 {
+                    Admit(model);
                     var prepared = await PrepareAsync(model, request, snapshot, builtIns, factory, credentials, materializer, token);
                     var events = prepared.Client.StreamAsync(prepared.Request, model, prepared.Credential, token);
                     return await StreamPrimer.PrimeAsync(events, prepared.FirstByteTimeout, token);
                 }, cancellationToken);
 
+                (finalTrail, answered) = (result.Trail, result.Answered);
                 var decision = Decision(result.Answered, pricing);
                 WriteHeaders(http.Response, decision, requestedModel, result.Trail);
                 var logged = LogWhenDone(result.Value, entryFor: (usage, ct) => Entry(
@@ -69,6 +90,7 @@ internal static class MappedRequestHandler
 
             var answer = await walker.RunAsync(request, chain, async (model, token) =>
             {
+                Admit(model);
                 var prepared = await PrepareAsync(model, request, snapshot, builtIns, factory, credentials, materializer, token);
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
                 timeout.CancelAfter(NonStreamingTimeout);
@@ -82,6 +104,7 @@ internal static class MappedRequestHandler
                 }
             }, cancellationToken);
 
+            (finalTrail, answered) = (answer.Trail, answer.Answered);
             var chosen = Decision(answer.Answered, pricing);
             WriteHeaders(http.Response, chosen, requestedModel, answer.Trail);
             var entry = Entry(request, chosen, requestHash, answer.Value.Usage, tags, pricing, snapshot, requestedModel, answer.Trail, stopwatch, cancellationToken);
@@ -97,7 +120,22 @@ internal static class MappedRequestHandler
             await decisionLog.AppendAsync(failed, CancellationToken.None);
             throw new OmnisException(503, "no_mapped_model_available", ex.Message);
         }
+        catch (Exception ex)
+        {
+            // Matches the scorer: a disconnect logs Cancelled, anything else UpstreamError, then rethrows.
+            var cancelled = ex is OperationCanceledException && cancellationToken.IsCancellationRequested;
+            var trail = finalTrail ?? PartialTrail(tried, cancelled ? "cancelled" : "failed");
+            var model = answered ?? (tried.Count > 0 ? tried[^1] : chain[^1]);
+            var failed = Entry(request, Decision(model, pricing), requestHash, usage: null, tags, pricing, snapshot,
+                requestedModel, trail, stopwatch, cancelled ? cancellationToken : CancellationToken.None);
+            await decisionLog.AppendAsync(failed, CancellationToken.None);
+            throw;
+        }
     }
+
+    /// <summary>The trail when the walker didn't finish: every model tried, the last one with the failure.</summary>
+    private static List<ChainAttempt> PartialTrail(List<ModelRef> tried, string lastOutcome) =>
+        tried.Select((m, i) => new ChainAttempt(m, i == tried.Count - 1 ? lastOutcome : "tried")).ToList();
 
     private sealed record Prepared(IUpstreamClient Client, ProviderCredential Credential, ChatRequest Request, TimeSpan FirstByteTimeout);
 

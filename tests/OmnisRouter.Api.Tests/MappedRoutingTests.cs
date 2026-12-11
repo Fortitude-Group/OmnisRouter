@@ -8,10 +8,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using OmnisRouter.Api.Auth;
 using OmnisRouter.Api.Mapping;
+using OmnisRouter.Core.Abstractions;
+using OmnisRouter.Core.Routing;
 using OmnisRouter.Core.Model;
 using OmnisRouter.Store;
 using OmnisRouter.Store.Entities;
 using OmnisRouter.Upstream.Providers;
+using OmnisRouter.Vigil;
 
 namespace OmnisRouter.Api.Tests;
 
@@ -35,6 +38,7 @@ public class MappedRoutingTests
         public List<string> Hosts { get; } = [];
         public List<string?> Auth { get; } = [];
         public HttpStatusCode GroqStatus { get; set; } = HttpStatusCode.OK;
+        public string OkBody { get; set; } = OpenAiOk;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -50,7 +54,7 @@ public class MappedRoutingTests
             var sent = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
             return sent.Contains("\"stream\":true", StringComparison.Ordinal)
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(OpenAiStream, Encoding.UTF8, "text/event-stream") }
-                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(OpenAiOk, Encoding.UTF8, "application/json") };
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(OkBody, Encoding.UTF8, "application/json") };
         }
     }
 
@@ -62,6 +66,26 @@ public class MappedRoutingTests
             builder.ConfigureTestServices(services =>
                 services.AddHttpClient(UpstreamClientFactory.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => fake));
         }
+    }
+
+    /// <summary>The scorer path, with the built-in OpenAI client pointed at the same fake.</summary>
+    private sealed class ScoredFactory(FakeProviders fake) : OmnisApiFactory
+    {
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
+        {
+            base.ConfigureWebHost(builder);
+            builder.ConfigureTestServices(services =>
+                services.AddHttpClient<IUpstreamClient, OpenAiUpstreamClient>().ConfigurePrimaryHttpMessageHandler(() => fake));
+        }
+    }
+
+    private static void SetPolicy(OmnisApiFactory factory, VigilPolicy policy) =>
+        factory.Services.GetRequiredService<VigilPolicyState>().Update(policy);
+
+    private static async Task<DecisionLogEntry> SingleLogEntryAsync(OmnisApiFactory factory)
+    {
+        using var scope = factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<OmnisRouterDbContext>().DecisionLogEntries.SingleAsync();
     }
 
     private static async Task SeedAsync(Factory factory, params (string Id, string Host)[] chain)
@@ -209,5 +233,124 @@ public class MappedRoutingTests
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("Bearer gsk-test", fake.Auth);
+    }
+
+    [Fact]
+    public async Task Allow_list_skips_an_unlisted_mapped_model_without_calling_it()
+    {
+        var fake = new FakeProviders();
+        using var factory = new Factory(fake);
+        await SeedAsync(factory, ("groq", "groq.test"));
+        SetPolicy(factory, new VigilPolicy { AllowedModels = ["anthropic/claude-haiku-4-5"] });
+
+        var response = await factory.CreateClient().SendAsync(Messages("claude-haiku-4-5"));
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.Contains("no_mapped_model_available", text);
+        Assert.Contains("not allowed by policy", text);
+        Assert.Empty(fake.Hosts);
+    }
+
+    [Fact]
+    public async Task Allow_list_that_names_the_mapped_model_lets_it_through()
+    {
+        var fake = new FakeProviders();
+        using var factory = new Factory(fake);
+        await SeedAsync(factory, ("groq", "groq.test"), ("nim", "nim.test"));
+        SetPolicy(factory, new VigilPolicy { AllowedModels = ["nim/m"] });
+
+        var response = await factory.CreateClient().SendAsync(Messages("claude-haiku-4-5"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("nim/m", response.Headers.GetValues("X-Omnis-Model").Single());
+        Assert.Contains("groq/m: skipped: not allowed by policy", response.Headers.GetValues("X-Omnis-Fallback").Single());
+        Assert.Equal(["nim.test"], fake.Hosts);
+    }
+
+    [Fact]
+    public async Task Openai_compatible_cached_tokens_are_priced_once()
+    {
+        var fake = new FakeProviders
+        {
+            OkBody = """{"id":"x","object":"chat.completion","created":0,"model":"m","choices":[{"index":0,"message":{"role":"assistant","content":"ok"},"finish_reason":"stop"}],"usage":{"prompt_tokens":1000,"completion_tokens":100,"total_tokens":1100,"prompt_tokens_details":{"cached_tokens":400}}}""",
+        };
+        using var factory = new Factory(fake);
+        await SeedAsync(factory, ("groq", "groq.test"));
+
+        var response = await factory.CreateClient().SendAsync(Messages("claude-haiku-4-5"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var entry = await SingleLogEntryAsync(factory);
+        Assert.Equal(400, entry.ActualCacheReadTokens);
+        Assert.Equal((1000 * 0.10m + 100 * 0.50m) / 1_000_000m, entry.ActualCostUsd);
+    }
+
+    [Fact]
+    public async Task A_failure_outside_the_walker_still_logs_an_upstream_error_row()
+    {
+        var fake = new FakeProviders { OkBody = "not json" };
+        using var factory = new Factory(fake);
+        await SeedAsync(factory, ("groq", "groq.test"));
+
+        var response = await factory.CreateClient().SendAsync(Messages("claude-haiku-4-5"));
+
+        Assert.False(response.IsSuccessStatusCode);
+        var entry = await SingleLogEntryAsync(factory);
+        Assert.Equal("mapped", entry.Selection);
+        Assert.Equal(RequestOutcome.UpstreamError, entry.Outcome);
+        Assert.Contains("groq/m", entry.FallbackTrail);
+    }
+
+    [Fact]
+    public async Task Org_kill_switch_refuses_a_mapped_request_before_any_upstream_call()
+    {
+        var fake = new FakeProviders();
+        using var factory = new Factory(fake);
+        await SeedAsync(factory, ("groq", "groq.test"));
+        SetPolicy(factory, new VigilPolicy { Kill = new PolicyKill { Org = true } });
+
+        var response = await factory.CreateClient().SendAsync(Messages("claude-haiku-4-5"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Empty(fake.Hosts);
+    }
+
+    [Fact]
+    public async Task Budget_cap_refuses_a_mapped_request_before_any_upstream_call()
+    {
+        var fake = new FakeProviders();
+        using var factory = new Factory(fake);
+        await SeedAsync(factory, ("groq", "groq.test"));
+        SetPolicy(factory, new VigilPolicy { Caps = new PolicyCaps { MonthlyUsd = 1m, SpentUsd = 5m } });
+
+        var response = await factory.CreateClient().SendAsync(Messages("claude-haiku-4-5"));
+
+        Assert.Equal(HttpStatusCode.PaymentRequired, response.StatusCode);
+        Assert.Empty(fake.Hosts);
+    }
+
+    [Fact]
+    public async Task Scorer_path_is_marked_scored_in_the_header_and_the_log()
+    {
+        var fake = new FakeProviders();
+        using var factory = new ScoredFactory(fake);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OmnisRouterDbContext>();
+            db.RouterTokens.Add(new RouterToken { Id = "t", TenantId = "default", HashedToken = RouterTokenHasher.Hash("tok"), Name = "t", CreatedAt = DateTimeOffset.UnixEpoch });
+            db.ProviderKeys.Add(new ProviderKey { Id = "k", TenantId = "default", Provider = ProviderId.OpenAI, Label = "o", ApiKey = "sk-test", KeyVersion = 1, CreatedAt = DateTimeOffset.UnixEpoch });
+            await db.SaveChangesAsync();
+        }
+
+        var response = await factory.CreateClient().SendAsync(new HttpRequestMessage(HttpMethod.Post, "/v1/chat/completions")
+        {
+            Content = new StringContent("""{"model":"auto","messages":[{"role":"user","content":"hi"}]}""", Encoding.UTF8, "application/json"),
+            Headers = { Authorization = new("Bearer", "tok") },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("scored", response.Headers.GetValues("X-Omnis-Selection").Single());
+        Assert.Equal("scored", (await SingleLogEntryAsync(factory)).Selection);
     }
 }
