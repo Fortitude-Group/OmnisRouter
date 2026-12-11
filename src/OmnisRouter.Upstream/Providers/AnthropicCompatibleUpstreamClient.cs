@@ -18,7 +18,7 @@ public sealed class AnthropicCompatibleUpstreamClient : IUpstreamClient
         }
 
         _http = http;
-        _http.BaseAddress = new Uri(endpoint.BaseUrl);
+        _http.BaseAddress = EndpointUri.Base(endpoint.BaseUrl);
         _http.Timeout = Timeout.InfiniteTimeSpan;
         _endpoint = endpoint;
     }
