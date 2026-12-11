@@ -169,7 +169,7 @@ What to expect:
 - Thinking signatures are tagged with the provider that made them. When a later turn goes to a
   different provider, the foreign thinking block is dropped rather than sent where it would be
   rejected.
-- `count_tokens` on a mapped model is an estimate, not the provider's own count.
+- `count_tokens` is an estimate for all Anthropic-format traffic, not the provider's own count.
 
 ## Connecting it to OmnisVigil
 

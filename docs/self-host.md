@@ -143,8 +143,8 @@ curl -X POST http://localhost:8080/v1/keys \
 # 201 -> {"id":"...","provider":"anthropic","label":"primary","created_at":"..."}
 ```
 
-`provider` must be one of `openai`, `anthropic`, `gemini`, `openrouter`; `label` and `api_key` are
-both required. List keys with `GET /v1/keys` (same id/provider/label/created_at shape, newest first)
+`provider` is a built-in (`openai`, `anthropic`, `gemini`, `openrouter`) or a provider you've added
+under `/v1/providers`. `label` and `api_key` are both required. List keys with `GET /v1/keys` (same id/provider/label/created_at shape, newest first)
 and remove one with `DELETE /v1/keys/{id}` (returns `204`).
 
 Provider refresh and test (`POST /v1/providers/{id}/models/refresh` and `/test`) reach any http or

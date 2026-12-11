@@ -33,7 +33,7 @@ dropped. Remote image URLs are fetched + inlined when the target provider can't 
 | `X-Omnis-Capability-Notice` | *(only on a non-fatal degradation, e.g. `remote_image_will_be_fetched`)* |
 | `X-Omnis-Selection` | `scored` (the scorer picked) \| `mapped` (a Claude slot map picked) |
 | `X-Omnis-Requested-Model` | *(mapped only)* the model the client asked for, capped at 200 characters. Anything that isn't printable ASCII is shown as `?` |
-| `X-Omnis-Fallback` | *(mapped only)* every model the chain tried, in order, as `provider/model: outcome` joined by `; `. Outcomes are `answered`, `skipped: <status>` or `skipped: benched <n>s`. Capped at 1,000 characters |
+| `X-Omnis-Fallback` | *(mapped only)* every model the chain tried, in order, as `provider/model: outcome` joined by `; `. Outcomes are `answered`, `skipped: <reason>` (an HTTP status, `benched <n>s`, `no key`, `not allowed by policy`, `connection failed`, `no response in time` or a capability) and, when a request ends early, `tried`, `failed` or `cancelled`. Capped at 1,000 characters |
 
 ### Cache-hygiene headers *(only when an analysis ran for the request)*
 
@@ -76,11 +76,11 @@ rate limit. A slot with no list goes to the scorer as before. None of these rout
 | Method + path | Purpose |
 |---|---|
 | `GET /v1/presets` | Built-in provider presets → `[{id, display_name, kind, base_url, auth, key_url, models: [{id, input_usd_per_mtok, output_usd_per_mtok}]}]` |
-| `GET /v1/providers` | Every provider, built-ins first → `[{id, built_in, kind, display_name, base_url, auth, preset_id, first_byte_timeout_seconds, has_key, models: [{id, input_usd_per_mtok, output_usd_per_mtok, source}]}]`. `source` is `catalog`, `preset`, `discovered` or `manual` |
+| `GET /v1/providers` | Every provider, built-ins first → `[{id, built_in, kind, display_name, base_url, auth, preset_id, first_byte_timeout_seconds, has_key, models: [{id, input_usd_per_mtok, output_usd_per_mtok, source}]}]`. `source` is `catalog`, `preset` or `discovered` |
 | `POST /v1/providers` | Add a provider. Either `{preset_id, api_key?}` or `{id, kind, display_name, base_url, auth, api_key?}` with `kind` `openai_compatible` \| `anthropic_compatible` and `auth` `bearer` \| `x_api_key` \| `none` → `201` with the provider. `400` for a built-in id or bad field, `409` if the id exists. `api_key` is trimmed and refused if it holds control characters |
 | `PATCH /v1/providers/{id}` | Change `display_name`, `base_url` or `first_byte_timeout_seconds` (5 to 600) → `200` with the provider |
 | `DELETE /v1/providers/{id}` | Remove the provider, its models, its key and every slot entry that used it → `200 {removed_slot_entries}` |
-| `POST /v1/providers/{id}/models/refresh` | Read the provider's model list and add new ids. Prices you set are never overwritten → `200` with the provider. `502 upstream_unreachable` if it can't be read, `400 no_provider_key` if a keyed provider has no key |
+| `POST /v1/providers/{id}/models/refresh` | Read the provider's model list and add new ids. Prices already stored are never overwritten → `200` with the provider. `502 upstream_unreachable` if it can't be read, `400 no_provider_key` if a keyed provider has no key |
 | `POST /v1/providers/{id}/test` | Send a one-token ping, body `{model?}` (defaults to the first slot entry or model for that provider) → `200 {ok, model, latency_ms, error}`. A failed ping is still a `200` with `ok: false` |
 | `GET /v1/slots` | The slot map → `{fable: [...], opus: [...], sonnet: [...], haiku: [...]}`, each entry `provider/model` |
 | `PUT /v1/slots` | Replace the whole map, body as `GET` returns it. Up to 5 models a slot, no repeats, and each provider must be a built-in or one you've added. Entries must be printable ASCII → `200` with the new map |
