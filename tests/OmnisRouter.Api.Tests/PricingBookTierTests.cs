@@ -33,8 +33,8 @@ public class PricingBookTierTests
             cache_write_per_1k: 1.25
         """;
 
-    private static readonly ModelRef Tiered = new(Provider.Anthropic, "tiered");
-    private static readonly ModelRef Flat = new(Provider.Anthropic, "flat");
+    private static readonly ModelRef Tiered = new(ProviderId.Anthropic, "tiered");
+    private static readonly ModelRef Flat = new(ProviderId.Anthropic, "flat");
 
     private static PricingBook BookFrom(string yaml)
     {
@@ -123,7 +123,7 @@ public class PricingBookTierTests
     public void Shipped_latest_snapshot_prices_haiku_5_5_across_its_tier()
     {
         var book = new PricingBook(new PricingBookOptions { PricingDirectory = ShippedPricingDir() });
-        var haiku = new ModelRef(Provider.Anthropic, "claude-haiku-5-5");
+        var haiku = new ModelRef(ProviderId.Anthropic, "claude-haiku-5-5");
 
         Assert.Equal("2026-10-19", book.SnapshotDate);
         Assert.Equal((0.0001m * 100m) + (0.0005m * 1m), book.EstimateUsd(haiku, 100_000, 1_000));
@@ -134,7 +134,7 @@ public class PricingBookTierTests
     public void The_2026_08_15_snapshot_still_loads_flat()
     {
         var book = new PricingBook(new PricingBookOptions { PricingDirectory = ShippedPricingDir(), SnapshotDate = "2026-08-15" });
-        var opus = new ModelRef(Provider.Anthropic, "claude-opus-5");
+        var opus = new ModelRef(ProviderId.Anthropic, "claude-opus-5");
 
         Assert.Equal((0.005m * 500m) + (0.025m * 1m), book.EstimateUsd(opus, 500_000, 1_000));
     }

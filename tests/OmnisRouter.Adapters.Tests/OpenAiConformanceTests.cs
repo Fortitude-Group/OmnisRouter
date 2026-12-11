@@ -136,7 +136,7 @@ public class OpenAiConformanceTests
 
         var receipt = new ModelDecision
         {
-            Chosen = new ModelRef(Provider.OpenAI, "gpt-5-mini"),
+            Chosen = new ModelRef(ProviderId.OpenAI, "gpt-5-mini"),
             PolicyVersion = "v1",
         };
 
@@ -172,7 +172,7 @@ public class OpenAiConformanceTests
         var response = new ChatResponse { Content = [new TextPart("hi")] };
         var receipt = new ModelDecision
         {
-            Chosen = new ModelRef(Provider.OpenAI, "gpt-5-mini"),
+            Chosen = new ModelRef(ProviderId.OpenAI, "gpt-5-mini"),
             PolicyVersion = "v1",
         };
 
@@ -187,7 +187,7 @@ public class OpenAiConformanceTests
     {
         static async IAsyncEnumerable<NeutralStreamEvent> Events()
         {
-            yield return new StreamMessageStart(new ModelRef(Provider.OpenAI, "gpt-5-mini"));
+            yield return new StreamMessageStart(new ModelRef(ProviderId.OpenAI, "gpt-5-mini"));
             yield return new StreamBlockStart(0, "text");
             yield return new StreamTextDelta(0, "Hello ");
             yield return new StreamTextDelta(0, "world");
@@ -202,7 +202,7 @@ public class OpenAiConformanceTests
 
         var receipt = new ModelDecision
         {
-            Chosen = new ModelRef(Provider.OpenAI, "gpt-5-mini"),
+            Chosen = new ModelRef(ProviderId.OpenAI, "gpt-5-mini"),
             PolicyVersion = "v1",
         };
 

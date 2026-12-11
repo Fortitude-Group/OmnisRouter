@@ -5,8 +5,8 @@ namespace OmnisRouter.Routing.Tests;
 
 public class SessionPinTests
 {
-    private static readonly ModelRef ModelA = new(Provider.Anthropic, "claude-opus-4-8");
-    private static readonly ModelRef ModelB = new(Provider.OpenAI, "gpt-5");
+    private static readonly ModelRef ModelA = new(ProviderId.Anthropic, "claude-opus-4-8");
+    private static readonly ModelRef ModelB = new(ProviderId.OpenAI, "gpt-5");
 
     private static SessionPinner NewPinner(TimeSpan? ttl = null) =>
         new(new SessionPinnerOptions { ServerSecret = "test-server-secret", Ttl = ttl ?? TimeSpan.FromMinutes(30) });

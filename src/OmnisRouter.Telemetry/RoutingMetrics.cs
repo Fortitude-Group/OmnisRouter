@@ -32,7 +32,7 @@ public sealed class RoutingMetrics
     }
 
     /// <summary>Records one routed request. Call once per completed routing decision.</summary>
-    public void RecordRoutedRequest(Provider provider, string modelId, RoutingDecisionKind decision, int clusterId)
+    public void RecordRoutedRequest(ProviderId provider, string modelId, RoutingDecisionKind decision, int clusterId)
     {
         _routedRequests.Add(
             1,
@@ -43,7 +43,7 @@ public sealed class RoutingMetrics
     }
 
     /// <summary>Records the wall-clock overhead the router added for one request, in milliseconds.</summary>
-    public void RecordRoutingOverhead(double milliseconds, Provider provider, string modelId, int clusterId)
+    public void RecordRoutingOverhead(double milliseconds, ProviderId provider, string modelId, int clusterId)
     {
         _routingOverheadMs.Record(
             milliseconds,
@@ -52,7 +52,7 @@ public sealed class RoutingMetrics
             new KeyValuePair<string, object?>("cluster_id", clusterId));
     }
 
-    private static string ProviderTag(Provider provider) => provider.ToString().ToLowerInvariant();
+    private static string ProviderTag(ProviderId provider) => provider.Value;
 
     private static string DecisionTag(RoutingDecisionKind decision) => decision.ToString().ToLowerInvariant();
 }

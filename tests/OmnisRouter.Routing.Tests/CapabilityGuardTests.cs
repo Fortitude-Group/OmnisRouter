@@ -6,29 +6,29 @@ namespace OmnisRouter.Routing.Tests;
 
 public class CapabilityGuardTests
 {
-    private static readonly ModelRef FullyCapable = new(Provider.Anthropic, "claude-opus-4-8")
+    private static readonly ModelRef FullyCapable = new(ProviderId.Anthropic, "claude-opus-4-8")
     {
         Capabilities = ModelCapabilities.Vision | ModelCapabilities.Tools | ModelCapabilities.ParallelTools
             | ModelCapabilities.StrictSchema | ModelCapabilities.PromptCachePin | ModelCapabilities.Thinking
             | ModelCapabilities.Streaming,
     };
 
-    private static readonly ModelRef NoVision = new(Provider.OpenAI, "gpt-5-text-only")
+    private static readonly ModelRef NoVision = new(ProviderId.OpenAI, "gpt-5-text-only")
     {
         Capabilities = ModelCapabilities.Tools | ModelCapabilities.StrictSchema,
     };
 
-    private static readonly ModelRef GeminiBasic = new(Provider.Gemini, "gemini-2.5-pro")
+    private static readonly ModelRef GeminiBasic = new(ProviderId.Gemini, "gemini-2.5-pro")
     {
         Capabilities = ModelCapabilities.Vision | ModelCapabilities.Tools,
     };
 
-    private static readonly ModelRef NoCache = new(Provider.OpenAI, "gpt-5")
+    private static readonly ModelRef NoCache = new(ProviderId.OpenAI, "gpt-5")
     {
         Capabilities = ModelCapabilities.Vision | ModelCapabilities.Tools,
     };
 
-    private static readonly ModelRef OpenAiModel = new(Provider.OpenAI, "gpt-5")
+    private static readonly ModelRef OpenAiModel = new(ProviderId.OpenAI, "gpt-5")
     {
         Capabilities = ModelCapabilities.Vision | ModelCapabilities.Tools,
     };

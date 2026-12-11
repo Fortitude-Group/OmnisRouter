@@ -16,8 +16,8 @@ namespace OmnisRouter.Upstream.Tests.Providers;
 /// </summary>
 public class AnthropicUpstreamClientTests
 {
-    private static readonly ModelRef Model = new(Provider.Anthropic, "claude-opus-4-8");
-    private static readonly ProviderCredential Credential = new(Provider.Anthropic, "sk-ant-test");
+    private static readonly ModelRef Model = new(ProviderId.Anthropic, "claude-opus-4-8");
+    private static readonly ProviderCredential Credential = new(ProviderId.Anthropic, "sk-ant-test");
 
     [Fact]
     public async Task SendAsync_ParsesCannedMessage_IntoNeutralChatResponse()

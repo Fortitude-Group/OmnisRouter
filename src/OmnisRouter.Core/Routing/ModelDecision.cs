@@ -17,6 +17,9 @@ public enum RoutingReason
     LowConfidenceCluster,
     CapabilityGuardrail,
     SessionPinned,
+
+    /// <summary>Chosen from the user's slot map, not by the scorer.</summary>
+    SlotMapped,
 }
 
 /// <summary>Why session pinning did or did not apply.</summary>

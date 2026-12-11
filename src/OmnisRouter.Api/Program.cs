@@ -3,6 +3,7 @@ using OmnisRouter.Adapters.Gemini;
 using OmnisRouter.Adapters.OpenAI;
 using OmnisRouter.Api.Auth;
 using OmnisRouter.Api.Endpoints;
+using OmnisRouter.Api.Mapping;
 using OmnisRouter.Api.Middleware;
 using OmnisRouter.Api.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,11 @@ using OmnisRouter.Upstream.Security;
 if (args.Length > 0 && args[0] == "collect")
 {
     Environment.Exit(await OmnisRouter.Api.Collect.ConsoleCollectRunner.RunAsync(args[1..]));
+}
+
+if (OmnisRouter.Api.Cli.ModelsCommand.Handles(args))
+{
+    Environment.Exit(await OmnisRouter.Api.Cli.ModelsCommand.RunAsync(args, Console.Out, Console.Error, Environment.GetEnvironmentVariable));
 }
 
 var builder = WebApplication.CreateBuilder(args);
@@ -77,6 +83,10 @@ builder.Services.AddOmnisAnthropicUpstream();
 builder.Services.AddOmnisGeminiUpstream();
 builder.Services.AddOmnisOpenRouterUpstream();
 
+// Claude slot mapping: user-added providers, the slot-map snapshot, the rate-limit bench and the
+// fallback walker (spec 2026-12-11).
+builder.Services.AddOmnisSlotMapping();
+
 // Router-side image fetch+inline for providers that can't dereference a remote image URL.
 // SSRF-guarded: connect-time IP validation (blocks private/link-local + DNS-rebinding), no redirects.
 builder.Services.AddHttpClient<IImageMaterializer, ImageMaterializer>()
@@ -97,6 +107,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<OmnisRouterDbContext>();
     db.Database.Migrate();
+    scope.ServiceProvider.GetRequiredService<SlotMapStore>().ReloadAsync(db, CancellationToken.None).GetAwaiter().GetResult();
 
     var bootstrapToken = app.Configuration["Omnis:BootstrapToken"];
     if (!string.IsNullOrWhiteSpace(bootstrapToken) && !db.RouterTokens.Any())
@@ -120,6 +131,7 @@ app.UseRouterTokenAuth();
 app.MapOmnisHealthEndpoints();
 app.MapChatCompletions();
 app.MapMessages();
+app.MapCountTokens();
 app.MapGeminiGenerate();
 app.MapRoute();
 app.MapModels();
@@ -127,6 +139,7 @@ app.MapAnalyticsDecisions();
 app.MapCacheHygieneSummary();
 app.MapCacheHygieneFixes();
 app.MapKeys();
+app.MapModelMapping();
 app.MapUi();
 
 app.Run();

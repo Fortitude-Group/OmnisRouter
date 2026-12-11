@@ -104,7 +104,7 @@ public sealed class NoLeakageTests
         {
             Id = Guid.NewGuid().ToString("n"),
             TenantId = "default",
-            Provider = Provider.OpenAI,
+            Provider = ProviderId.OpenAI,
             Label = "leakage",
             ApiKey = SecretApiKey,
             KeyVersion = 1,

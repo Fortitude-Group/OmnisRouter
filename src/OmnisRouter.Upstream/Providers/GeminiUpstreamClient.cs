@@ -32,7 +32,7 @@ public sealed class GeminiUpstreamClient : IUpstreamClient
         _httpClient.BaseAddress = new Uri(options.BaseUrl);
     }
 
-    public Provider Provider => Provider.Gemini;
+    public ProviderId Provider => ProviderId.Gemini;
 
     public async Task<ChatResponse> SendAsync(
         ChatRequest request, ModelRef model, ProviderCredential credential, CancellationToken cancellationToken)
@@ -44,7 +44,7 @@ public sealed class GeminiUpstreamClient : IUpstreamClient
         using var httpResponse = await _httpClient
             .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
-        httpResponse.EnsureSuccessStatusCode();
+        UpstreamResponse.EnsureSuccess(httpResponse);
 
         var wireResponse = await httpResponse.Content
             .ReadFromJsonAsync<GeminiGenerateContentResponse>(JsonOptions, cancellationToken)
@@ -71,7 +71,7 @@ public sealed class GeminiUpstreamClient : IUpstreamClient
         using var httpResponse = await _httpClient
             .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
-        httpResponse.EnsureSuccessStatusCode();
+        UpstreamResponse.EnsureSuccess(httpResponse);
 
         yield return new StreamMessageStart(model);
 

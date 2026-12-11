@@ -42,7 +42,7 @@ public class CacheContentFreeTests
         RequestHash = "hash",
         ClientFormat = ClientFormat.Anthropic,
         ClusterId = 1,
-        ChosenProvider = Provider.Anthropic,
+        ChosenProvider = ProviderId.Anthropic,
         ChosenModelId = "claude-haiku-4-5",
         Confidence = 0.9,
         PolicyVersion = "v5",

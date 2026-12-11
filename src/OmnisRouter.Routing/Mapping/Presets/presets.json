@@ -1,0 +1,211 @@
+{
+  "presets": [
+    {
+      "id": "nim",
+      "display_name": "NVIDIA NIM",
+      "kind": "OpenAiCompatible",
+      "base_url": "https://integrate.api.nvidia.com/v1/",
+      "auth": "Bearer",
+      "key_url": "https://build.nvidia.com/settings/api-keys",
+      "capabilities": [
+        "Streaming",
+        "Tools",
+        "ParallelTools"
+      ],
+      "first_byte_timeout_seconds": 30,
+      "pricing_date": null,
+      "models": []
+    },
+    {
+      "id": "groq",
+      "display_name": "Groq",
+      "kind": "OpenAiCompatible",
+      "base_url": "https://api.groq.com/openai/v1/",
+      "auth": "Bearer",
+      "key_url": "https://console.groq.com/keys",
+      "capabilities": [
+        "Streaming",
+        "Tools",
+        "ParallelTools"
+      ],
+      "first_byte_timeout_seconds": 30,
+      "pricing_date": "2026-12-11",
+      "models": [
+        {
+          "id": "openai/gpt-oss-120b",
+          "input_usd_per_mtok": 0.33,
+          "output_usd_per_mtok": 0.71
+        },
+        {
+          "id": "openai/gpt-oss-20b",
+          "input_usd_per_mtok": 0.17,
+          "output_usd_per_mtok": 0.36
+        }
+      ]
+    },
+    {
+      "id": "cerebras",
+      "display_name": "Cerebras",
+      "kind": "OpenAiCompatible",
+      "base_url": "https://api.cerebras.ai/v1/",
+      "auth": "Bearer",
+      "key_url": "https://cloud.cerebras.ai",
+      "capabilities": [
+        "Streaming",
+        "Tools",
+        "ParallelTools"
+      ],
+      "first_byte_timeout_seconds": 30,
+      "pricing_date": null,
+      "models": []
+    },
+    {
+      "id": "deepseek",
+      "display_name": "DeepSeek",
+      "kind": "AnthropicCompatible",
+      "base_url": "https://api.deepseek.com/anthropic/",
+      "auth": "XApiKey",
+      "key_url": "https://platform.deepseek.com/api_keys",
+      "capabilities": [
+        "Streaming",
+        "Tools",
+        "ParallelTools"
+      ],
+      "first_byte_timeout_seconds": 30,
+      "pricing_date": "2026-12-11",
+      "models": [
+        {
+          "id": "deepseek-flash",
+          "input_usd_per_mtok": 0.3,
+          "output_usd_per_mtok": 1.2
+        },
+        {
+          "id": "deepseek-v4-pro",
+          "input_usd_per_mtok": 1.32,
+          "output_usd_per_mtok": 3.96
+        }
+      ]
+    },
+    {
+      "id": "kimi",
+      "display_name": "Kimi (Moonshot)",
+      "kind": "AnthropicCompatible",
+      "base_url": "https://api.moonshot.ai/anthropic/",
+      "auth": "Bearer",
+      "key_url": "https://platform.moonshot.ai/console/api-keys",
+      "capabilities": [
+        "Streaming",
+        "Tools",
+        "ParallelTools"
+      ],
+      "first_byte_timeout_seconds": 30,
+      "pricing_date": null,
+      "models": []
+    },
+    {
+      "id": "zai",
+      "display_name": "Z.ai (GLM)",
+      "kind": "AnthropicCompatible",
+      "base_url": "https://api.z.ai/api/anthropic/",
+      "auth": "Bearer",
+      "key_url": "https://z.ai/manage-apikey/apikey-list",
+      "capabilities": [
+        "Streaming",
+        "Tools",
+        "ParallelTools"
+      ],
+      "first_byte_timeout_seconds": 30,
+      "pricing_date": "2026-12-11",
+      "models": [
+        {
+          "id": "glm-5.4",
+          "input_usd_per_mtok": 1.4,
+          "output_usd_per_mtok": 4.4
+        },
+        {
+          "id": "glm-5.3-flash",
+          "input_usd_per_mtok": 0.15,
+          "output_usd_per_mtok": 0.5
+        }
+      ]
+    },
+    {
+      "id": "mistral",
+      "display_name": "Mistral",
+      "kind": "OpenAiCompatible",
+      "base_url": "https://api.mistral.ai/v1/",
+      "auth": "Bearer",
+      "key_url": "https://console.mistral.ai/api-keys",
+      "capabilities": [
+        "Streaming",
+        "Tools",
+        "ParallelTools"
+      ],
+      "first_byte_timeout_seconds": 30,
+      "pricing_date": null,
+      "models": []
+    },
+    {
+      "id": "together",
+      "display_name": "Together AI",
+      "kind": "OpenAiCompatible",
+      "base_url": "https://api.together.ai/v1/",
+      "auth": "Bearer",
+      "key_url": "https://api.together.ai/settings/api-keys",
+      "capabilities": [
+        "Streaming",
+        "Tools",
+        "ParallelTools"
+      ],
+      "first_byte_timeout_seconds": 30,
+      "pricing_date": null,
+      "models": []
+    },
+    {
+      "id": "fireworks",
+      "display_name": "Fireworks AI",
+      "kind": "OpenAiCompatible",
+      "base_url": "https://api.fireworks.ai/inference/v1/",
+      "auth": "Bearer",
+      "key_url": "https://fireworks.ai/account/api-keys",
+      "capabilities": [
+        "Streaming",
+        "Tools",
+        "ParallelTools"
+      ],
+      "first_byte_timeout_seconds": 30,
+      "pricing_date": null,
+      "models": []
+    },
+    {
+      "id": "ollama",
+      "display_name": "Ollama (local)",
+      "kind": "OpenAiCompatible",
+      "base_url": "http://127.0.0.1:11434/v1/",
+      "auth": "None",
+      "key_url": null,
+      "capabilities": [
+        "Streaming",
+        "Tools"
+      ],
+      "first_byte_timeout_seconds": 120,
+      "pricing_date": null,
+      "models": []
+    },
+    {
+      "id": "lmstudio",
+      "display_name": "LM Studio (local)",
+      "kind": "OpenAiCompatible",
+      "base_url": "http://127.0.0.1:1234/v1/",
+      "auth": "None",
+      "key_url": null,
+      "capabilities": [
+        "Streaming",
+        "Tools"
+      ],
+      "first_byte_timeout_seconds": 120,
+      "pricing_date": null,
+      "models": []
+    }
+  ]
+}

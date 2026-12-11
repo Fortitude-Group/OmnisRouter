@@ -70,8 +70,8 @@ before `policy.Decide`.
      records the reason and moves on. A failure after the first streamed byte goes to the client as a
      normal Anthropic error.
    - Nothing left: `503 no_mapped_model_available`, listing each candidate and why it was skipped.
-4. Stickiness: once a candidate answers, `SessionPinner` keeps that session on it for the pin's
-   lifetime, so prompt caches stay warm and the conversation doesn't hop between models.
+4. No session pin: each request walks the chain from the top, and the rate-limit bench is what stops
+   a model being retried. `SessionPinner` stays a scorer-only thing.
 
 Upstream clients:
 
@@ -105,7 +105,7 @@ API (same router-token auth as `/v1/keys`):
 Tray: a Models window, opened next to Keys. `DialogChrome`, one flat grid, rendered to PNG and checked
 before review.
 
-- Providers: Add (presets plus Custom), key box (DPAPI, as in Keys), Test, Refresh models, a status
+- Providers: Add (presets plus Custom), key box (stored by the router, encrypted, as in Keys), Test, Refresh models, a status
   dot per row (ok, rate-limited, untested).
 - Slots: four rows, each an ordered chain with add, remove, up and down. The picker lists every model
   tagged `free`, `local`, a price, or `unpriced`.
@@ -142,8 +142,9 @@ OmnisVigil constraints from `docs/omnisvigil-integration-contract.md`:
 
 So, in this feature:
 
-- Mapped receipts upload with their real cost and `actual_cost_delta_vs_big_usd: 0` (and the estimate
-  field likewise 0).
+- Mapped receipts stay in the local log until OmnisVigil accepts them. They carry their real cost and
+  `actual_cost_delta_vs_big_usd: 0` (and the estimate field likewise 0). The gate is
+  `OmnisVigil:EmitMappedReceipts`, off by default.
 - New optional fields `selection`, `requested_model` and `mapped_saving_usd` are added to the
   contract and schema as an additive v1 change, gated off in the router.
 
@@ -156,7 +157,7 @@ mapped savings as their own ledger line outside the guarantee, then switch the r
   - slot detection (including `[1m]`, dated and odd names);
   - the fallback walker against fake upstreams (429 with `Retry-After`, 5xx, refusal, first-byte
     timeout, mid-stream failure);
-  - benching and expiry, pinner stickiness, capability skips;
+  - benching and expiry, no pin on the mapped path, capability skips;
   - foreign thinking-signature stripping;
   - preset JSON validation;
   - price maths including unpriced.
@@ -178,3 +179,22 @@ mapped savings as their own ledger line outside the guarantee, then switch the r
 - slot maps for OpenAI- and Gemini-format clients;
 - adding new models to the scorer or OmnisBench;
 - the OmnisVigil-side change, which is its own follow-up.
+
+## Changes found during planning (2026-12-11)
+
+1. Mapped receipts stay local until Vigil accepts them. Vigil's schema is stricter than this spec
+assumed. `chosen_provider` is an enum of the four built-ins, so a receipt for a model on Groq would be
+rejected. The router holds mapped receipts back until `OmnisVigil:EmitMappedReceipts` is turned on.
+
+2. The mapped path has its own capability guard. The global guard refuses thinking and cache-pin
+requests on models without those flags, which would refuse most Claude Code traffic to an
+OpenAI-compatible model. Mapped dispatch refuses only vision on a non-vision model and tools on a model
+with no tools. Thinking is degraded by the shaper, and cache pins are not guaranteed on mapped models.
+
+3. Keys are stored by the router, encrypted, through `/v1/keys`, the same as built-in keys today. The
+tray does not hold them with DPAPI.
+
+4. There is no session pin for mapped requests. Each request walks the chain from the top, and the
+rate-limit bench is what stops retries. A 429 bench usually outlasts the next turn, so the common case
+behaves the same. After a 5xx the next request goes back to the user's first choice, which is what they
+asked for.

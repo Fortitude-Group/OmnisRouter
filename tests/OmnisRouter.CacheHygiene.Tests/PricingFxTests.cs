@@ -39,7 +39,7 @@ public class PricingFxTests : IDisposable
     public void Cache_write_premium_is_write_minus_read_per_token()
     {
         var book = LoadWithFx();
-        var model = new ModelRef(Provider.Anthropic, "claude-haiku-4-5");
+        var model = new ModelRef(ProviderId.Anthropic, "claude-haiku-4-5");
         // (0.00125 - 0.0001) / 1000
         Assert.Equal((0.00125m - 0.0001m) / 1000m, book.CacheWritePremiumUsdPerToken(model));
     }
@@ -48,7 +48,7 @@ public class PricingFxTests : IDisposable
     public void Unknown_model_has_no_premium()
     {
         var book = LoadWithFx();
-        Assert.Equal(0m, book.CacheWritePremiumUsdPerToken(new ModelRef(Provider.OpenAI, "nope")));
+        Assert.Equal(0m, book.CacheWritePremiumUsdPerToken(new ModelRef(ProviderId.OpenAI, "nope")));
     }
 
     [Fact]

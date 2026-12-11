@@ -8,7 +8,7 @@ public sealed class Usage
     public required string Id { get; set; }
     public required string TenantId { get; set; }
     public DateOnly Date { get; set; }
-    public Provider Provider { get; set; }
+    public ProviderId Provider { get; set; }
     public required string ModelId { get; set; }
     public long Requests { get; set; }
     public long InputTokens { get; set; }

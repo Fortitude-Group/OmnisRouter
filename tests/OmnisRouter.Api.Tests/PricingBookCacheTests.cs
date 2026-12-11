@@ -31,7 +31,7 @@ public class PricingBookCacheTests
                 cache_read_per_1k: 0.1
                 cache_write_per_1k: 1.25
             """);
-        var model = new ModelRef(Provider.OpenAI, "test-model");
+        var model = new ModelRef(ProviderId.OpenAI, "test-model");
         var usage = new Usage
         {
             InputTokens = 1000,
@@ -56,7 +56,7 @@ public class PricingBookCacheTests
                 input_per_1k: 3.0
                 output_per_1k: 4.0
             """);
-        var model = new ModelRef(Provider.OpenAI, "no-cache-rates");
+        var model = new ModelRef(ProviderId.OpenAI, "no-cache-rates");
         var usage = new Usage { InputTokens = 0, OutputTokens = 0, CacheReadTokens = 1000, CacheCreationTokens = 0 };
 
         // Cache read falls back to the input rate (never free), so 1000 tok * 3.0/1k = 3.0

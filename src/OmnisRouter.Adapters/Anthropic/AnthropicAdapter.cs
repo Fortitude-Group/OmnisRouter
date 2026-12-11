@@ -242,7 +242,7 @@ public sealed class AnthropicAdapter : IFormatAdapter
         var contentArray = new JsonArray();
         foreach (var part in response.Content)
         {
-            var block = BuildResponseContentBlock(part);
+            var block = BuildResponseContentBlock(part, receipt.Chosen.Provider);
             if (block is not null)
             {
                 contentArray.Add(block);
@@ -289,7 +289,7 @@ public sealed class AnthropicAdapter : IFormatAdapter
         _ => "end_turn",
     };
 
-    private static JsonObject? BuildResponseContentBlock(ContentPart part) => part switch
+    private static JsonObject? BuildResponseContentBlock(ContentPart part, ProviderId chosen) => part switch
     {
         TextPart text => new JsonObject { ["type"] = "text", ["text"] = text.Text },
         ToolUsePart toolUse => new JsonObject
@@ -304,7 +304,7 @@ public sealed class AnthropicAdapter : IFormatAdapter
         {
             ["type"] = "thinking",
             ["thinking"] = thinking.Text,
-            ["signature"] = thinking.Signature,
+            ["signature"] = chosen == ProviderId.Anthropic ? thinking.Signature : ThinkingSignatureTag.Wrap(chosen, thinking.Signature),
         },
         _ => null,
     };
@@ -426,6 +426,13 @@ public sealed class AnthropicAdapter : IFormatAdapter
             {
                 var text = blockEl.TryGetProperty("thinking", out var thinkingTextEl) ? thinkingTextEl.GetString() : null;
                 var signature = blockEl.TryGetProperty("signature", out var sigEl) ? sigEl.GetString() : null;
+                var origin = ProviderId.Anthropic;
+                if (ThinkingSignatureTag.TryUnwrap(signature, out var tagged, out var inner))
+                {
+                    origin = tagged;
+                    signature = inner;
+                }
+
                 if (signature is not null)
                 {
                     thinkingSignatureSeen = true;
@@ -436,7 +443,7 @@ public sealed class AnthropicAdapter : IFormatAdapter
                     Text = text,
                     Signature = signature,
                     Redacted = false,
-                    OriginProvider = Provider.Anthropic,
+                    OriginProvider = origin,
                 };
             }
 
@@ -447,7 +454,7 @@ public sealed class AnthropicAdapter : IFormatAdapter
                 // payload, so it rides in Signature — the only opaque provider-bound string field
                 // available — alongside Redacted=true.
                 var data = blockEl.TryGetProperty("data", out var dataEl) ? dataEl.GetString() : null;
-                return new ThinkingPart { Signature = data, Redacted = true, OriginProvider = Provider.Anthropic };
+                return new ThinkingPart { Signature = data, Redacted = true, OriginProvider = ProviderId.Anthropic };
             }
 
             default:

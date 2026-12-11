@@ -12,7 +12,7 @@ public sealed class SessionPin
     public required string SessionKey { get; set; }
 
     public required string TenantId { get; set; }
-    public Provider PinnedProvider { get; set; }
+    public ProviderId PinnedProvider { get; set; }
     public required string PinnedModelId { get; set; }
     public int ClusterId { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }

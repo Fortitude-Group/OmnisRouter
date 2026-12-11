@@ -41,7 +41,7 @@ public sealed class CapabilityGuard : ICapabilityGuard
         // "strict:true→Gemini" (StrictSchema is honored on Anthropic/OpenAI; only Gemini lacks the guarantee).
         new RefusalRule(
             RequestCapabilities.StrictSchema,
-            candidate => !candidate.Supports(ModelCapabilities.StrictSchema) && candidate.Provider == Provider.Gemini,
+            candidate => !candidate.Supports(ModelCapabilities.StrictSchema) && candidate.Provider == ProviderId.Gemini,
             "strict_unsupported",
             "Request requires strict:true tool schemas but the candidate (Gemini) cannot guarantee strict JSON schema adherence."),
 
@@ -49,7 +49,7 @@ public sealed class CapabilityGuard : ICapabilityGuard
         // so parallel same-named calls cannot be disambiguated).
         new RefusalRule(
             RequestCapabilities.ParallelSameTool,
-            candidate => !candidate.Supports(ModelCapabilities.ParallelTools) && candidate.Provider == Provider.Gemini,
+            candidate => !candidate.Supports(ModelCapabilities.ParallelTools) && candidate.Provider == ProviderId.Gemini,
             "parallel_same_tool_unsupported",
             "Request may issue parallel calls to the same tool name but the candidate (Gemini) cannot disambiguate them by id."),
 
@@ -87,7 +87,7 @@ public sealed class CapabilityGuard : ICapabilityGuard
         // router to fetch + re-encode, which is a degradation worth surfacing, not a refusal.
         new NoticeRule(
             RequestCapabilities.RemoteImageUrl,
-            candidate => candidate.Provider != Provider.OpenAI,
+            candidate => candidate.Provider != ProviderId.OpenAI,
             "remote_image_will_be_fetched",
             "Request references a remote image URL; the router will fetch and re-encode it for the candidate provider."),
 
@@ -95,7 +95,7 @@ public sealed class CapabilityGuard : ICapabilityGuard
         // OpenAI's reasoning vocabulary is effort-enum-only (no numeric budget_tokens/thinkingBudget).
         new NoticeRule(
             RequestCapabilities.NumericReasoningBudget,
-            candidate => candidate.Provider == Provider.OpenAI,
+            candidate => candidate.Provider == ProviderId.OpenAI,
             "reasoning_budget_approximated",
             "Request specifies a numeric reasoning budget; the candidate (OpenAI) only supports an effort enum, so the budget will be approximated."),
     ];

@@ -1,8 +1,4 @@
 using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Net.ServerSentEvents;
-using System.Runtime.CompilerServices;
-using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using OmnisRouter.Core.Abstractions;
 using OmnisRouter.Core.Model;
@@ -29,81 +25,17 @@ public sealed class OpenRouterUpstreamClient : IUpstreamClient
         _httpClient.BaseAddress = new Uri(options.BaseUrl);
     }
 
-    public Provider Provider => Provider.OpenRouter;
+    public ProviderId Provider => ProviderId.OpenRouter;
 
-    public async Task<ChatResponse> SendAsync(
-        ChatRequest request, ModelRef model, ProviderCredential credential, CancellationToken cancellationToken)
-    {
-        var wireRequest = OpenAiRequestMapper.ToWireRequest(request, model, stream: false);
-        using var httpRequest = CreateHttpRequest(wireRequest, credential);
+    public Task<ChatResponse> SendAsync(
+        ChatRequest request, ModelRef model, ProviderCredential credential, CancellationToken cancellationToken) =>
+        OpenAiWireTransport.SendAsync(
+            _httpClient, request, model, m => m.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.ApiKey), cancellationToken);
 
-        using var httpResponse = await _httpClient
-            .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
-        httpResponse.EnsureSuccessStatusCode();
-
-        var wireResponse = await httpResponse.Content
-            .ReadFromJsonAsync<OpenAiChatCompletionResponse>(OpenAiUpstreamClient.JsonOptions, cancellationToken)
-            .ConfigureAwait(false)
-            ?? throw new InvalidOperationException("OpenRouter response body was empty or invalid JSON.");
-
-        return OpenAiResponseMapper.ToChatResponse(wireResponse, model);
-    }
-
-    public async IAsyncEnumerable<NeutralStreamEvent> StreamAsync(
-        ChatRequest request, ModelRef model, ProviderCredential credential,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        var wireRequest = OpenAiRequestMapper.ToWireRequest(request, model, stream: true);
-        using var httpRequest = CreateHttpRequest(wireRequest, credential);
-
-        using var httpResponse = await _httpClient
-            .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
-        httpResponse.EnsureSuccessStatusCode();
-
-        yield return new StreamMessageStart(model);
-
-        await using var responseStream = await httpResponse.Content
-            .ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-
-        var parser = SseParser.Create(responseStream);
-        var state = new OpenAiStreamState();
-
-        await foreach (var item in parser.EnumerateAsync(cancellationToken).ConfigureAwait(false))
-        {
-            if (item.Data is "[DONE]")
-            {
-                break;
-            }
-
-            var chunk = JsonSerializer.Deserialize<OpenAiChatCompletionChunk>(item.Data, OpenAiUpstreamClient.JsonOptions);
-            if (chunk is null)
-            {
-                continue;
-            }
-
-            foreach (var streamEvent in state.Process(chunk))
-            {
-                yield return streamEvent;
-            }
-        }
-
-        foreach (var streamEvent in state.Finalize())
-        {
-            yield return streamEvent;
-        }
-    }
-
-    private static HttpRequestMessage CreateHttpRequest(OpenAiChatRequest body, ProviderCredential credential)
-    {
-        var httpRequest = new HttpRequestMessage(HttpMethod.Post, "chat/completions")
-        {
-            Content = JsonContent.Create(body, options: OpenAiUpstreamClient.JsonOptions),
-        };
-        httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.ApiKey);
-        return httpRequest;
-    }
+    public IAsyncEnumerable<NeutralStreamEvent> StreamAsync(
+        ChatRequest request, ModelRef model, ProviderCredential credential, CancellationToken cancellationToken) =>
+        OpenAiWireTransport.StreamAsync(
+            _httpClient, request, model, m => m.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential.ApiKey), cancellationToken);
 }
 
 /// <summary>DI registration for the OpenRouter upstream client.</summary>

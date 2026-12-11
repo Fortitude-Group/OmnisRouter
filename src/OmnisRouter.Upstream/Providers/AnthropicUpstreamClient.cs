@@ -1,6 +1,3 @@
-using System.Net.Http.Json;
-using System.Net.ServerSentEvents;
-using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using OmnisRouter.Core.Abstractions;
@@ -33,77 +30,15 @@ public sealed class AnthropicUpstreamClient : IUpstreamClient
         _anthropicVersion = options.AnthropicVersion;
     }
 
-    public Provider Provider => Provider.Anthropic;
+    public ProviderId Provider => ProviderId.Anthropic;
 
-    public async Task<ChatResponse> SendAsync(
-        ChatRequest request, ModelRef model, ProviderCredential credential, CancellationToken cancellationToken)
-    {
-        var wireRequest = AnthropicRequestMapper.ToWireRequest(request, model, stream: false);
-        using var httpRequest = CreateHttpRequest(wireRequest, credential);
+    public Task<ChatResponse> SendAsync(
+        ChatRequest request, ModelRef model, ProviderCredential credential, CancellationToken cancellationToken) =>
+        AnthropicWireTransport.SendAsync(
+            _httpClient, request, model, _anthropicVersion, m => m.Headers.Add("x-api-key", credential.ApiKey), cancellationToken);
 
-        using var httpResponse = await _httpClient
-            .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
-        httpResponse.EnsureSuccessStatusCode();
-
-        var wireResponse = await httpResponse.Content
-            .ReadFromJsonAsync<AnthropicMessagesResponse>(JsonOptions, cancellationToken)
-            .ConfigureAwait(false);
-
-        if (wireResponse is null)
-        {
-            throw new InvalidOperationException("Anthropic response body was empty or invalid JSON.");
-        }
-
-        return AnthropicResponseMapper.ToChatResponse(wireResponse, model);
-    }
-
-    public async IAsyncEnumerable<NeutralStreamEvent> StreamAsync(
-        ChatRequest request,
-        ModelRef model,
-        ProviderCredential credential,
-        [EnumeratorCancellation] CancellationToken cancellationToken)
-    {
-        var wireRequest = AnthropicRequestMapper.ToWireRequest(request, model, stream: true);
-        using var httpRequest = CreateHttpRequest(wireRequest, credential);
-
-        using var httpResponse = await _httpClient
-            .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
-        httpResponse.EnsureSuccessStatusCode();
-
-        yield return new StreamMessageStart(model);
-
-        await using var responseStream = await httpResponse.Content
-            .ReadAsStreamAsync(cancellationToken)
-            .ConfigureAwait(false);
-
-        var parser = SseParser.Create(responseStream);
-        var state = new AnthropicStreamState();
-
-        await foreach (var item in parser.EnumerateAsync(cancellationToken).ConfigureAwait(false))
-        {
-            if (string.IsNullOrEmpty(item.EventType) || string.IsNullOrEmpty(item.Data))
-            {
-                continue;
-            }
-
-            using var doc = JsonDocument.Parse(item.Data);
-            foreach (var streamEvent in state.Process(item.EventType, doc.RootElement))
-            {
-                yield return streamEvent;
-            }
-        }
-    }
-
-    private HttpRequestMessage CreateHttpRequest(AnthropicMessagesRequest body, ProviderCredential credential)
-    {
-        var httpRequest = new HttpRequestMessage(HttpMethod.Post, "v1/messages")
-        {
-            Content = JsonContent.Create(body, options: JsonOptions),
-        };
-        httpRequest.Headers.Add("x-api-key", credential.ApiKey);
-        httpRequest.Headers.Add("anthropic-version", _anthropicVersion);
-        return httpRequest;
-    }
+    public IAsyncEnumerable<NeutralStreamEvent> StreamAsync(
+        ChatRequest request, ModelRef model, ProviderCredential credential, CancellationToken cancellationToken) =>
+        AnthropicWireTransport.StreamAsync(
+            _httpClient, request, model, _anthropicVersion, m => m.Headers.Add("x-api-key", credential.ApiKey), cancellationToken);
 }

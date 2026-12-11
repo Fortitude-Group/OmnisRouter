@@ -9,8 +9,8 @@ namespace OmnisRouter.Routing.Tests;
 
 public class ClusterScorerTests
 {
-    private static readonly ModelRef Cheap = new(Provider.OpenAI, "gpt-5-mini") { Capabilities = ModelCapabilities.Tools };
-    private static readonly ModelRef Strong = new(Provider.Anthropic, "claude-opus-4-8") { Capabilities = ModelCapabilities.Tools };
+    private static readonly ModelRef Cheap = new(ProviderId.OpenAI, "gpt-5-mini") { Capabilities = ModelCapabilities.Tools };
+    private static readonly ModelRef Strong = new(ProviderId.Anthropic, "claude-opus-4-8") { Capabilities = ModelCapabilities.Tools };
 
     private static readonly IReadOnlyList<ModelRef> Pool = [Cheap, Strong];
 
@@ -37,8 +37,8 @@ public class ClusterScorerTests
         var centroids = new[] { embedder.Embed(clusterAText), embedder.Embed(clusterBText) };
         var candidates = new List<PolicyCandidate>
         {
-            new(Provider.OpenAI, "gpt-5-mini", 0.7, 1),   // cheapest → rank 1
-            new(Provider.Anthropic, "claude-opus-4-8", 0.95, 2),
+            new(ProviderId.OpenAI, "gpt-5-mini", 0.7, 1),   // cheapest → rank 1
+            new(ProviderId.Anthropic, "claude-opus-4-8", 0.95, 2),
         };
 
         return new() // target-typed: avoids naming `RoutingModel` again (see BuildModel's return-type comment)

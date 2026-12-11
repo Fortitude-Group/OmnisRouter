@@ -48,8 +48,6 @@ public sealed record CacheFixStateInfo(
 /// </summary>
 public sealed class RouterManagementClient
 {
-    private static readonly string[] ValidProviders = ["anthropic", "openai", "gemini", "openrouter"];
-
     private static readonly JsonSerializerOptions ResponseJson = new() { PropertyNameCaseInsensitive = true };
 
     private readonly HttpClient _http;
@@ -75,12 +73,7 @@ public sealed class RouterManagementClient
 
     public async Task<ProviderKeyInfo> CreateKeyAsync(string provider, string label, string apiKey, CancellationToken ct = default)
     {
-        if (!ValidProviders.Contains(provider, StringComparer.OrdinalIgnoreCase))
-        {
-            throw new ArgumentException(
-                $"Unknown provider '{provider}'. Must be one of: {string.Join(", ", ValidProviders)}.", nameof(provider));
-        }
-
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
         var body = JsonContent.Create(new { provider = provider.ToLowerInvariant(), label, api_key = apiKey });
         using var response = await SendAsync(HttpMethod.Post, "/v1/keys", body, ct).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
@@ -168,6 +161,58 @@ public sealed class RouterManagementClient
         return await response.Content.ReadFromJsonAsync<CacheFixStateInfo>(ResponseJson, ct).ConfigureAwait(false);
     }
 
+    public Task<IReadOnlyList<PresetInfo>> ListPresetsAsync(CancellationToken ct = default) =>
+        GetJsonAsync<IReadOnlyList<PresetInfo>>("/v1/presets", ct);
+
+    public Task<IReadOnlyList<ProviderInfo>> ListProvidersAsync(CancellationToken ct = default) =>
+        GetJsonAsync<IReadOnlyList<ProviderInfo>>("/v1/providers", ct);
+
+    public Task<ProviderInfo> AddProviderFromPresetAsync(string presetId, string? apiKey, CancellationToken ct = default) =>
+        SendJsonAsync<ProviderInfo>(HttpMethod.Post, "/v1/providers", new Dictionary<string, string?> { ["preset_id"] = presetId, ["api_key"] = apiKey }, ct);
+
+    public Task<ProviderInfo> AddCustomProviderAsync(string id, string kind, string displayName, string baseUrl, string auth, string? apiKey, CancellationToken ct = default) =>
+        SendJsonAsync<ProviderInfo>(HttpMethod.Post, "/v1/providers", new Dictionary<string, string?>
+        {
+            ["id"] = id, ["kind"] = kind, ["display_name"] = displayName, ["base_url"] = baseUrl, ["auth"] = auth, ["api_key"] = apiKey,
+        }, ct);
+
+    /// <summary>Removes a provider; returns how many slot entries went with it.</summary>
+    public async Task<int> RemoveProviderAsync(string id, CancellationToken ct = default)
+    {
+        var result = await SendJsonAsync<RemovedDto>(HttpMethod.Delete, $"/v1/providers/{Uri.EscapeDataString(id)}", body: null, ct).ConfigureAwait(false);
+        return result.RemovedSlotEntries;
+    }
+
+    public Task<ProviderInfo> RefreshModelsAsync(string id, CancellationToken ct = default) =>
+        SendJsonAsync<ProviderInfo>(HttpMethod.Post, $"/v1/providers/{Uri.EscapeDataString(id)}/models/refresh", body: null, ct);
+
+    public Task<ProviderTestResult> TestProviderAsync(string id, string? model, CancellationToken ct = default) =>
+        SendJsonAsync<ProviderTestResult>(HttpMethod.Post, $"/v1/providers/{Uri.EscapeDataString(id)}/test",
+            new Dictionary<string, string?> { ["model"] = model }, ct);
+
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetSlotsAsync(CancellationToken ct = default) =>
+        GetJsonAsync<IReadOnlyDictionary<string, IReadOnlyList<string>>>("/v1/slots", ct);
+
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> PutSlotsAsync(
+        IReadOnlyDictionary<string, IReadOnlyList<string>> slots, CancellationToken ct = default) =>
+        SendJsonAsync<IReadOnlyDictionary<string, IReadOnlyList<string>>>(HttpMethod.Put, "/v1/slots", slots, ct);
+
+    private Task<T> GetJsonAsync<T>(string path, CancellationToken ct) =>
+        SendJsonAsync<T>(HttpMethod.Get, path, body: null, ct);
+
+    private async Task<T> SendJsonAsync<T>(HttpMethod method, string path, object? body, CancellationToken ct)
+    {
+        using var content = body is null ? null : JsonContent.Create(body);
+        using var response = await SendAsync(method, path, content, ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw await FailureAsync(response, ct).ConfigureAwait(false);
+        }
+
+        return await response.Content.ReadFromJsonAsync<T>(ResponseJson, ct).ConfigureAwait(false)
+            ?? throw new HttpRequestException($"Router returned an empty body for {path}.");
+    }
+
     private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, HttpContent? content, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, path) { Content = content };
@@ -178,8 +223,10 @@ public sealed class RouterManagementClient
     private static async Task<Exception> FailureAsync(HttpResponseMessage response, CancellationToken ct)
     {
         var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        return new HttpRequestException($"Router returned {(int)response.StatusCode} ({response.StatusCode}): {body}");
+        return RouterApiException.From(response.StatusCode, body);
     }
+
+    private sealed record RemovedDto([property: JsonPropertyName("removed_slot_entries")] int RemovedSlotEntries);
 
     private sealed record KeyDto(
         string Id,

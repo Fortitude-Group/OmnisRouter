@@ -40,17 +40,23 @@ public static class KeysEndpoints
 
         var providerRaw = TryGetString(body, "provider");
         var label = TryGetString(body, "label");
-        var apiKey = TryGetString(body, "api_key");
+        var apiKey = TryGetString(body, "api_key")?.Trim();
 
         if (string.IsNullOrWhiteSpace(label) || string.IsNullOrWhiteSpace(apiKey))
         {
             throw new OmnisException(400, "invalid_request", "provider, label and api_key are required.");
         }
 
-        if (!TryParseProvider(providerRaw, out var provider))
+        if (HeaderText.HasControlCharacter(apiKey))
+        {
+            throw new OmnisException(400, "invalid_request", "api_key can't contain control characters or line breaks.");
+        }
+
+        if (!ProviderId.TryParse(providerRaw, out var provider)
+            || (!provider.IsBuiltIn && !await db.ProviderEndpoints.AnyAsync(p => p.TenantId == ResolveTenantId(http) && p.Id == provider, cancellationToken)))
         {
             throw new OmnisException(400, "invalid_request",
-                "provider must be one of: openai, anthropic, gemini, openrouter.");
+                "provider must be a built-in (openai, anthropic, gemini, openrouter) or a provider you've added.");
         }
 
         var key = new ProviderKey
@@ -110,7 +116,7 @@ public static class KeysEndpoints
     private static object ToResponse(ProviderKey key) => new
     {
         id = key.Id,
-        provider = key.Provider.ToString().ToLowerInvariant(),
+        provider = key.Provider.Value,
         label = key.Label,
         created_at = key.CreatedAt,
     };
@@ -119,9 +125,6 @@ public static class KeysEndpoints
         http.Items.TryGetValue("OmnisTenantId", out var value) && value is string tenantId
             ? tenantId
             : DefaultTenant;
-
-    private static bool TryParseProvider(string? value, out Provider provider) =>
-        Enum.TryParse(value, ignoreCase: true, out provider) && Enum.IsDefined(provider);
 
     private static string? TryGetString(JsonElement body, string propertyName) =>
         body.ValueKind == JsonValueKind.Object

@@ -36,7 +36,7 @@ public class VigilReceiptPusherTests
         Timestamp = DateTimeOffset.UtcNow,
         RequestHash = "h",
         ClientFormat = ClientFormat.OpenAI,
-        ChosenProvider = Provider.OpenAI,
+        ChosenProvider = ProviderId.OpenAI,
         ChosenModelId = "gpt-5-nano",
         PolicyVersion = "v5",
         Outcome = RequestOutcome.Success,

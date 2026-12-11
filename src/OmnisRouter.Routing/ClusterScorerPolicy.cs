@@ -83,7 +83,8 @@ public sealed class ClusterScorerPolicy(
         // survive, the empty set makes Select escalate to an allowed target instead.
         var effectiveFloor = overrides?.ConfidenceFloor ?? options.ConfidenceFloor;
         var allowed = overrides?.AllowedModelKeys;
-        var allowlistActive = allowed is { Count: > 0 };
+        // Null means no list is in force; an empty set is a list that allows nothing.
+        var allowlistActive = allowed is not null;
         if (allowlistActive)
         {
             alternatives = alternatives.Where(a => allowed!.Contains(ModelKey(a.Model))).ToList();
@@ -207,10 +208,10 @@ public sealed class ClusterScorerPolicy(
     }
 
     private static bool IsAllowed(ModelRef model, IReadOnlySet<string>? allowed) =>
-        allowed is null || allowed.Count == 0 || allowed.Contains(ModelKey(model));
+        allowed is null || allowed.Contains(ModelKey(model));
 
     private static string ModelKey(ModelRef model) =>
-        $"{model.Provider.ToString().ToLowerInvariant()}/{model.ModelId}";
+        $"{model.Provider.Value}/{model.ModelId}";
 
     /// <summary>Find the origin model of a prior thinking signature, if it is in the pool.</summary>
     private static ModelRef? FindContinuityModel(ChatRequest request, IReadOnlyList<ModelRef> pool)

@@ -18,7 +18,7 @@ public enum ModelCapabilities
 /// A concrete candidate model the router may choose. The pricing key references the pinned,
 /// dated pricing snapshot so cost math is reproducible and explainable (Principle XII).
 /// </summary>
-public sealed record ModelRef(Provider Provider, string ModelId)
+public sealed record ModelRef(ProviderId Provider, string ModelId)
 {
     public ModelCapabilities Capabilities { get; init; } = ModelCapabilities.None;
 
@@ -27,5 +27,5 @@ public sealed record ModelRef(Provider Provider, string ModelId)
 
     public bool Supports(ModelCapabilities cap) => (Capabilities & cap) == cap;
 
-    public override string ToString() => $"{Provider.ToString().ToLowerInvariant()}/{ModelId}";
+    public override string ToString() => $"{Provider}/{ModelId}";
 }

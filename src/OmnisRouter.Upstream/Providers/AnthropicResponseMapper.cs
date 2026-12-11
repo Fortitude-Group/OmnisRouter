@@ -31,7 +31,7 @@ internal static class AnthropicResponseMapper
     /// this slice's scope) are dropped rather than throwing — an upstream addition should never
     /// break response parsing.
     /// </summary>
-    public static ContentPart? ToContentPart(AnthropicContentBlock block, Provider originProvider) => block.Type switch
+    public static ContentPart? ToContentPart(AnthropicContentBlock block, ProviderId originProvider) => block.Type switch
     {
         "text" => new TextPart(block.Text ?? ""),
         "tool_use" => new ToolUsePart(block.Id ?? "", block.Name ?? "", block.Input?.GetRawText() ?? "{}"),

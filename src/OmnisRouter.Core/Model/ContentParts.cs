@@ -47,7 +47,7 @@ public sealed record ThinkingPart : ContentPart
     public bool Redacted { get; init; }
 
     /// <summary>Provider that produced the signature (provenance for continuity checks).</summary>
-    public Provider? OriginProvider { get; init; }
+    public ProviderId? OriginProvider { get; init; }
 
     /// <summary>Model id that produced the signature.</summary>
     public string? OriginModelId { get; init; }

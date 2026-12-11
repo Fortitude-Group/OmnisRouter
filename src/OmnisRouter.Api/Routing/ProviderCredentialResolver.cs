@@ -8,10 +8,10 @@ namespace OmnisRouter.Api.Routing;
 /// <summary>Resolves the operator's BYOK credential for a chosen model's provider (decrypted at read).</summary>
 public interface IProviderCredentialResolver
 {
-    Task<ProviderCredential> ResolveAsync(string tenantId, Provider provider, CancellationToken cancellationToken);
+    Task<ProviderCredential> ResolveAsync(string tenantId, ProviderId provider, CancellationToken cancellationToken);
 
     /// <summary>The set of providers the tenant has a configured key for — the routable providers.</summary>
-    Task<IReadOnlySet<Provider>> ConfiguredProvidersAsync(string tenantId, CancellationToken cancellationToken);
+    Task<IReadOnlySet<ProviderId>> ConfiguredProvidersAsync(string tenantId, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -21,7 +21,7 @@ public interface IProviderCredentialResolver
 /// </summary>
 public sealed class ProviderCredentialResolver(OmnisRouterDbContext db) : IProviderCredentialResolver
 {
-    public async Task<ProviderCredential> ResolveAsync(string tenantId, Provider provider, CancellationToken cancellationToken)
+    public async Task<ProviderCredential> ResolveAsync(string tenantId, ProviderId provider, CancellationToken cancellationToken)
     {
         // Order client-side: SQLite can't ORDER BY a DateTimeOffset column in SQL.
         var keys = await db.ProviderKeys
@@ -38,7 +38,7 @@ public sealed class ProviderCredentialResolver(OmnisRouterDbContext db) : IProvi
         return new ProviderCredential(provider, key.ApiKey);
     }
 
-    public async Task<IReadOnlySet<Provider>> ConfiguredProvidersAsync(string tenantId, CancellationToken cancellationToken)
+    public async Task<IReadOnlySet<ProviderId>> ConfiguredProvidersAsync(string tenantId, CancellationToken cancellationToken)
     {
         var providers = await db.ProviderKeys
             .Where(k => k.TenantId == tenantId)

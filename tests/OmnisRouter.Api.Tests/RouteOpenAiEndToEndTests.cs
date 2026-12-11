@@ -65,7 +65,7 @@ public class RouteOpenAiEndToEndTests
             {
                 Id = Guid.NewGuid().ToString("n"),
                 TenantId = "default",
-                Provider = Provider.OpenAI,
+                Provider = ProviderId.OpenAI,
                 Label = "e2e",
                 ApiKey = "sk-test-key",
                 KeyVersion = 1,

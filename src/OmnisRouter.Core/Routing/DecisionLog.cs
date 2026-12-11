@@ -27,7 +27,7 @@ public sealed record DecisionLogEntry
     public ClientFormat ClientFormat { get; init; }
     public int ClusterId { get; init; }
 
-    public Provider ChosenProvider { get; init; }
+    public ProviderId ChosenProvider { get; init; }
     public required string ChosenModelId { get; init; }
 
     public double Confidence { get; init; }
@@ -69,6 +69,15 @@ public sealed record DecisionLogEntry
     public string? TagCommit { get; init; }
     public string? TagBranch { get; init; }
 
+    // Slot mapping (spec 2026-12-11). Selection is "scored" (the scorer chose) or "mapped" (the user's
+    // slot map chose). For mapped rows, MappedSavingUsd is the requested Claude model's price minus the
+    // actual cost (positive = saved) and never feeds ActualCostDeltaVsBigUsd. FallbackTrail lists each
+    // model tried and why it was skipped: model ids and status codes only, content-free.
+    public string? Selection { get; init; }
+    public string? RequestedModel { get; init; }
+    public decimal? MappedSavingUsd { get; init; }
+    public string? FallbackTrail { get; init; }
+
     // Cache-hygiene analysis, populated when analysis ran (all null otherwise). Content-free by
     // construction: a cause label, token counts, priced figures, and the pricing/FX stamp — never any
     // prompt bytes, diff, or key (spec 004, FR-013/FR-014). Cause and fix are stored as their wire
@@ -94,7 +103,7 @@ public sealed record DecisionQuery
     public DateTimeOffset? To { get; init; }
     public int? ClusterId { get; init; }
     public RoutingDecisionKind? Decision { get; init; }
-    public Provider? Provider { get; init; }
+    public ProviderId? Provider { get; init; }
     public int Limit { get; init; } = 10_000;
     public string? Cursor { get; init; }
 }

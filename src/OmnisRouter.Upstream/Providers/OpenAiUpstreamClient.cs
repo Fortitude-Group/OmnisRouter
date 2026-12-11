@@ -31,7 +31,7 @@ public sealed class OpenAiUpstreamClient : IUpstreamClient
         _httpClient.BaseAddress = new Uri(options.BaseUrl);
     }
 
-    public Provider Provider => Provider.OpenAI;
+    public ProviderId Provider => ProviderId.OpenAI;
 
     public async Task<ChatResponse> SendAsync(
         ChatRequest request, ModelRef model, ProviderCredential credential, CancellationToken cancellationToken)
@@ -42,7 +42,7 @@ public sealed class OpenAiUpstreamClient : IUpstreamClient
         using var httpResponse = await _httpClient
             .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
-        httpResponse.EnsureSuccessStatusCode();
+        UpstreamResponse.EnsureSuccess(httpResponse);
 
         var wireResponse = await httpResponse.Content
             .ReadFromJsonAsync<OpenAiChatCompletionResponse>(JsonOptions, cancellationToken)
@@ -68,7 +68,7 @@ public sealed class OpenAiUpstreamClient : IUpstreamClient
         using var httpResponse = await _httpClient
             .SendAsync(httpRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
-        httpResponse.EnsureSuccessStatusCode();
+        UpstreamResponse.EnsureSuccess(httpResponse);
 
         yield return new StreamMessageStart(model);
 

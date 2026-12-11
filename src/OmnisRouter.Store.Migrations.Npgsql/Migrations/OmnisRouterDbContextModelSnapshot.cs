@@ -82,8 +82,10 @@ namespace OmnisRouter.Store.Migrations.Npgsql.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<int>("ChosenProvider")
-                        .HasColumnType("integer");
+                    b.Property<string>("ChosenProvider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<int>("ClientFormat")
                         .HasColumnType("integer");
@@ -103,8 +105,15 @@ namespace OmnisRouter.Store.Migrations.Npgsql.Migrations
                     b.Property<decimal>("EstCostUsd")
                         .HasColumnType("decimal(18,8)");
 
+                    b.Property<string>("FallbackTrail")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<int>("LatencyMs")
                         .HasColumnType("integer");
+
+                    b.Property<decimal?>("MappedSavingUsd")
+                        .HasColumnType("decimal(18,8)");
 
                     b.Property<double>("Margin")
                         .HasColumnType("double precision");
@@ -122,6 +131,14 @@ namespace OmnisRouter.Store.Migrations.Npgsql.Migrations
                     b.Property<string>("RequestHash")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("RequestedModel")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Selection")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<string>("SessionId")
                         .HasColumnType("text");
@@ -193,6 +210,53 @@ namespace OmnisRouter.Store.Migrations.Npgsql.Migrations
                     b.ToTable("Installs");
                 });
 
+            modelBuilder.Entity("OmnisRouter.Store.Entities.ProviderEndpointRow", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("BaseUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("Capabilities")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("FirstByteTimeoutSeconds")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("PresetId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("TenantId", "Id");
+
+                    b.ToTable("Providers", (string)null);
+                });
+
             modelBuilder.Entity("OmnisRouter.Store.Entities.ProviderKey", b =>
                 {
                     b.Property<string>("Id")
@@ -216,8 +280,10 @@ namespace OmnisRouter.Store.Migrations.Npgsql.Migrations
                     b.Property<DateTimeOffset?>("LastUsedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("Provider")
-                        .HasColumnType("integer");
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("TenantId")
                         .IsRequired()
@@ -228,6 +294,38 @@ namespace OmnisRouter.Store.Migrations.Npgsql.Migrations
                     b.HasIndex("TenantId", "Provider");
 
                     b.ToTable("ProviderKeys");
+                });
+
+            modelBuilder.Entity("OmnisRouter.Store.Entities.ProviderModelRow", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ProviderId")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ModelId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("Capabilities")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("InputUsdPerMTok")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<decimal?>("OutputUsdPerMTok")
+                        .HasColumnType("decimal(18,6)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("TenantId", "ProviderId", "ModelId");
+
+                    b.ToTable("ProviderModels");
                 });
 
             modelBuilder.Entity("OmnisRouter.Store.Entities.RouterToken", b =>
@@ -281,8 +379,10 @@ namespace OmnisRouter.Store.Migrations.Npgsql.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<int>("PinnedProvider")
-                        .HasColumnType("integer");
+                    b.Property<string>("PinnedProvider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("TenantId")
                         .IsRequired()
@@ -295,6 +395,33 @@ namespace OmnisRouter.Store.Migrations.Npgsql.Migrations
                     b.HasIndex("TenantId");
 
                     b.ToTable("SessionPins");
+                });
+
+            modelBuilder.Entity("OmnisRouter.Store.Entities.SlotMapEntry", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Slot")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ModelId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ProviderId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("TenantId", "Slot", "Position");
+
+                    b.ToTable("SlotMapEntries");
                 });
 
             modelBuilder.Entity("OmnisRouter.Store.Entities.Usage", b =>
@@ -321,8 +448,10 @@ namespace OmnisRouter.Store.Migrations.Npgsql.Migrations
                     b.Property<long>("OutputTokens")
                         .HasColumnType("bigint");
 
-                    b.Property<int>("Provider")
-                        .HasColumnType("integer");
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<long>("Requests")
                         .HasColumnType("bigint");
