@@ -4,12 +4,15 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using OmnisRouter.Api.Mapping;
 using OmnisRouter.Api.Routing;
 using OmnisRouter.CacheHygiene;
 using OmnisRouter.Core.Abstractions;
 using OmnisRouter.Core.Model;
 using OmnisRouter.Core.Routing;
 using OmnisRouter.Routing;
+using OmnisRouter.Routing.Mapping;
+using OmnisRouter.Upstream.Providers;
 using OmnisRouter.Vigil;
 
 namespace OmnisRouter.Api.Endpoints;
@@ -63,19 +66,10 @@ internal static class RoutedRequestHandler
 
         var requestHash = HashRequest(body);
         var tags = ReadTags(http.Request);
-        var keyedProviders = await credentials.ConfiguredProvidersAsync(DefaultTenant, cancellationToken);
-        var routingContext = RoutingPipeline.BuildContext(upstreams, defaults, DefaultTenant, keyedProviders, out var upstreamByProvider);
-        var decision = policy.Decide(request, routingContext, BuildRoutingOverride(policyState.Current, tags.Project));
-
-        // Final guardrail: refuse (don't silently degrade) if even the chosen model can't serve the
-        // request — e.g. a vision request when no reachable model has vision (research.md R2).
-        if (guard.Check(request, decision.Chosen) is { Allowed: false, Code: { } code, Message: { } message })
-        {
-            throw new OmnisException(400, code, message);
-        }
 
         // OmnisVigil governance gate: an engaged org kill-switch or an exhausted budget cap halts the
-        // request before any spend. A no-op when the integration is off, since with no policy every
+        // request before any spend. It runs before routing, so a capped or killed scope is refused even
+        // when nothing is routable. A no-op when the integration is off, since with no policy every
         // request is allowed.
         switch (policyState.Evaluate(tags.Project, tags.Team))
         {
@@ -85,6 +79,45 @@ internal static class RoutedRequestHandler
                 throw new OmnisException(403, "team_kill_switch", "OmnisVigil kill-switch is engaged for this team; routing is halted.");
             case PolicyGate.OverBudget:
                 throw new OmnisException(402, "budget_cap_exceeded", "The OmnisVigil budget cap for this scope has been reached.");
+        }
+
+        // A Claude family with a slot map goes down the user's chain, not through the scorer.
+        if (format == ClientFormat.Anthropic
+            && SlotParser.TryParse(request.Model, out var slot)
+            && http.RequestServices.GetService<SlotMapStore>() is { } slotMaps
+            && slotMaps.Current is var snapshot
+            && snapshot.Chains.TryGetValue(slot, out var chain)
+            && chain.Count > 0)
+        {
+            var services = http.RequestServices;
+            return await MappedRequestHandler.ExecuteAsync(
+                http, adapter, request, requestHash, tags, chain, snapshot,
+                BuildRoutingOverride(policyState.Current, tags.Project)?.AllowedModelKeys,
+                upstreams.GroupBy(u => u.Provider).ToDictionary(g => g.Key, g => g.First()),
+                services.GetRequiredService<IUpstreamClientFactory>(),
+                credentials, materializer,
+                services.GetRequiredService<MappedChainWalker>(),
+                decisionLog, pricing, policyState, stopwatch, cancellationToken);
+        }
+
+        // Allow-lists that are both set but share no model leave nothing allowed. Refuse rather than let
+        // the scorer's unsatisfiable-list fallback serve a model the policy never named.
+        var routingOverride = BuildRoutingOverride(policyState.Current, tags.Project);
+        if (routingOverride?.AllowedModelKeys is { Count: 0 })
+        {
+            throw new OmnisException(503, "no_routable_models",
+                "The OmnisVigil allow-lists for this request share no model, so nothing is allowed.");
+        }
+
+        var keyedProviders = await credentials.ConfiguredProvidersAsync(DefaultTenant, cancellationToken);
+        var routingContext = RoutingPipeline.BuildContext(upstreams, defaults, DefaultTenant, keyedProviders, out var upstreamByProvider);
+        var decision = policy.Decide(request, routingContext, routingOverride);
+
+        // Final guardrail: refuse (don't silently degrade) if even the chosen model can't serve the
+        // request — e.g. a vision request when no reachable model has vision (research.md R2).
+        if (guard.Check(request, decision.Chosen) is { Allowed: false, Code: { } code, Message: { } message })
+        {
+            throw new OmnisException(400, code, message);
         }
 
         WriteReceiptHeaders(http.Response, decision);
@@ -203,7 +236,7 @@ internal static class RoutedRequestHandler
         }
     }
 
-    private static DecisionLogEntry BuildLogEntry(
+    internal static DecisionLogEntry BuildLogEntry(
         ChatRequest request, ModelDecision d, string requestHash, RequestOutcome outcome, long latencyMs,
         Usage? usage, AttributionTags tags, IPricingBook pricing, CacheHygieneResult? cache = null)
     {
@@ -248,6 +281,7 @@ internal static class RoutedRequestHandler
             EstCostDeltaVsBigUsd = d.EstCostDeltaVsBigUsd,
             SessionPinApplied = d.SessionPinApplied,
             Outcome = outcome,
+            Selection = "scored",
             LatencyMs = (int)Math.Min(latencyMs, int.MaxValue),
             ActualInputTokens = usage?.InputTokens,
             ActualOutputTokens = usage?.OutputTokens,
@@ -275,7 +309,7 @@ internal static class RoutedRequestHandler
     }
 
     /// <summary>Caller-supplied attribution labels, content-free, each length-capped by the router.</summary>
-    private readonly record struct AttributionTags(
+    internal readonly record struct AttributionTags(
         string? Project, string? Team, string? ClientName, string? Commit, string? Branch);
 
     /// <summary>
@@ -315,14 +349,15 @@ internal static class RoutedRequestHandler
             return null;
         }
 
-        var allowed = policy.AllowedModels;
+        // Null means no list is in force. An empty set means lists were set and nothing is allowed.
+        IReadOnlyList<string>? allowed = policy.AllowedModels.Count > 0 ? policy.AllowedModels : null;
 
         // A tagged request gets the most-restrictive of the tenant-wide list and the project's own
-        // list (their intersection); if only one of the two is set, that one applies.
+        // list (their intersection, which can be empty); if only one of the two is set, that one applies.
         if (!string.IsNullOrEmpty(project)
             && policy.AllowedModelsByProject.TryGetValue(project, out var perProject) && perProject.Count > 0)
         {
-            allowed = allowed.Count > 0
+            allowed = allowed is not null
                 ? allowed.Intersect(perProject, StringComparer.OrdinalIgnoreCase).ToList()
                 : perProject;
         }
@@ -330,9 +365,9 @@ internal static class RoutedRequestHandler
         return new RoutingOverride
         {
             ConfidenceFloor = policy.ConfidenceFloor,
-            AllowedModelKeys = allowed.Count > 0
-                ? new HashSet<string>(allowed, StringComparer.OrdinalIgnoreCase)
-                : null,
+            AllowedModelKeys = allowed is null
+                ? null
+                : new HashSet<string>(allowed, StringComparer.OrdinalIgnoreCase),
         };
     }
 
@@ -343,6 +378,7 @@ internal static class RoutedRequestHandler
     {
         var h = response.Headers;
         h["X-Omnis-Model"] = d.Chosen.ToString();
+        h["X-Omnis-Selection"] = d.Reason == RoutingReason.SlotMapped ? "mapped" : "scored";
         h["X-Omnis-Confidence"] = d.Confidence.ToString("0.####", CultureInfo.InvariantCulture);
         h["X-Omnis-Cluster"] = d.ClusterId.ToString(CultureInfo.InvariantCulture);
         h["X-Omnis-Policy"] = d.PolicyVersion;
