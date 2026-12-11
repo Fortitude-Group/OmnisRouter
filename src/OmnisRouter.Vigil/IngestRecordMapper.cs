@@ -12,7 +12,7 @@ namespace OmnisRouter.Vigil;
 /// </summary>
 public static class IngestRecordMapper
 {
-    public static JsonObject ToRecord(DecisionLogEntry e, string routerId, bool emitCacheWaste = false)
+    public static JsonObject ToRecord(DecisionLogEntry e, string routerId, bool emitCacheWaste = false, bool emitMappedFields = false)
     {
         var record = new JsonObject
         {
@@ -50,8 +50,19 @@ public static class IngestRecordMapper
             record["cache_waste"] = cacheWaste;
         }
 
+        if (emitMappedFields && e.Selection is { } selection)
+        {
+            record["selection"] = selection;
+            record["requested_model"] = e.RequestedModel;
+            record["mapped_saving_usd"] = e.MappedSavingUsd.HasValue ? (double?)decimal.ToDouble(e.MappedSavingUsd.Value) : null;
+        }
+
         return record;
     }
+
+    /// <summary>Mapped receipts are held back until the control plane accepts them (EmitMappedReceipts).</summary>
+    public static bool ShouldPush(DecisionLogEntry e, bool emitMappedReceipts) =>
+        emitMappedReceipts || !string.Equals(e.Selection, "mapped", StringComparison.Ordinal);
 
     private static JsonObject? BuildCacheWaste(DecisionLogEntry e)
     {

@@ -20,7 +20,7 @@
     "request_hash": { "type": "string", "description": "Non-reversible hash of the request. NOT prompt content." },
     "client_format": { "type": "string", "enum": ["anthropic", "openai", "gemini"] },
     "cluster_id": { "type": "integer", "minimum": 0 },
-    "chosen_provider": { "type": "string", "enum": ["anthropic", "openai", "gemini", "openrouter"] },
+    "chosen_provider": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$", "description": "Provider slug. Any slug, since mapped models can sit on user-added providers." },
     "chosen_model_id": { "type": "string" },
     "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
     "top1_sim": { "type": "number" },
@@ -29,7 +29,7 @@
     "decision": { "type": "string", "enum": ["ROUTED", "ESCALATED"] },
     "reason": {
       "type": "string",
-      "enum": ["cheapest_capable", "confidence_below_floor", "low_confidence_cluster", "capability_guardrail", "session_pinned"]
+      "enum": ["cheapest_capable", "confidence_below_floor", "low_confidence_cluster", "capability_guardrail", "session_pinned", "slot_mapped"]
     },
     "policy_version": { "type": "string", "description": "Routing-model build id that produced the decision." },
     "est_cost_usd": { "type": "number", "minimum": 0, "description": "Pre-call estimate." },
@@ -64,6 +64,9 @@
         "branch": { "type": "string", "maxLength": 200 }
       }
     },
+    "selection": { "type": "string", "enum": ["scored", "mapped"], "description": "How the model was chosen. Optional, sent only once EmitMappedReceipts is on." },
+    "requested_model": { "type": ["string", "null"], "maxLength": 200, "description": "Model name the client asked for. Mapped records only." },
+    "mapped_saving_usd": { "type": ["number", "null"], "description": "Saving against the model the client asked for. Mapped records only. Never part of the guarantee." },
     "cache_waste": {
       "type": ["object", "null"],
       "additionalProperties": false,
