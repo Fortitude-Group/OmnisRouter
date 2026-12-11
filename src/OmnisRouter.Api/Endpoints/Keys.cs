@@ -47,10 +47,11 @@ public static class KeysEndpoints
             throw new OmnisException(400, "invalid_request", "provider, label and api_key are required.");
         }
 
-        if (!TryParseProvider(providerRaw, out var provider))
+        if (!ProviderId.TryParse(providerRaw, out var provider)
+            || (!provider.IsBuiltIn && !await db.ProviderEndpoints.AnyAsync(p => p.TenantId == ResolveTenantId(http) && p.Id == provider, cancellationToken)))
         {
             throw new OmnisException(400, "invalid_request",
-                "provider must be one of: openai, anthropic, gemini, openrouter.");
+                "provider must be a built-in (openai, anthropic, gemini, openrouter) or a provider you've added.");
         }
 
         var key = new ProviderKey
@@ -119,9 +120,6 @@ public static class KeysEndpoints
         http.Items.TryGetValue("OmnisTenantId", out var value) && value is string tenantId
             ? tenantId
             : DefaultTenant;
-
-    private static bool TryParseProvider(string? value, out ProviderId provider) =>
-        ProviderId.TryParse(value, out provider) && provider.IsBuiltIn;
 
     private static string? TryGetString(JsonElement body, string propertyName) =>
         body.ValueKind == JsonValueKind.Object
