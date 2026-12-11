@@ -120,6 +120,7 @@ app.UseRouterTokenAuth();
 app.MapOmnisHealthEndpoints();
 app.MapChatCompletions();
 app.MapMessages();
+app.MapCountTokens();
 app.MapGeminiGenerate();
 app.MapRoute();
 app.MapModels();
