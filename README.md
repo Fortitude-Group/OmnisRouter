@@ -143,7 +143,7 @@ prints the current slots, `omnisrouter provider test <id>` checks a provider ans
 
 The presets are NVIDIA NIM, Groq, Cerebras, DeepSeek, Kimi (Moonshot), Z.ai (GLM), Mistral, Together AI
 and Fireworks AI, plus Ollama and LM Studio for models on your own machine. Anything else that speaks
-the OpenAI or Anthropic wire format can be added with `provider add --custom <base-url> --kind openai`.
+the OpenAI or Anthropic wire format can be added with `provider add --custom <base-url> --kind openai --id <id>`.
 
 What to expect:
 
