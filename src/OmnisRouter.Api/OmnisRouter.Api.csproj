@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\OmnisRouter.CacheHygiene\OmnisRouter.CacheHygiene.csproj" />
     <ProjectReference Include="..\OmnisRouter.Collect\OmnisRouter.Collect.csproj" />
+    <ProjectReference Include="..\OmnisRouter.LocalProxy\OmnisRouter.LocalProxy.csproj" />
     <ProjectReference Include="..\OmnisRouter.Core\OmnisRouter.Core.csproj" />
     <ProjectReference Include="..\OmnisRouter.Adapters\OmnisRouter.Adapters.csproj" />
     <ProjectReference Include="..\OmnisRouter.Routing\OmnisRouter.Routing.csproj" />

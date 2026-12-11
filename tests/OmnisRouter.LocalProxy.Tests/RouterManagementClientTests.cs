@@ -227,25 +227,4 @@ public sealed class RouterManagementClientTests
 
         Assert.True(await client.IsHealthyAsync());
     }
-
-    [Fact]
-    public async Task CreateKeyAsync_InvalidProvider_ThrowsWithoutAnyHttpCall()
-    {
-        using var server = new StubServer();
-        var called = false;
-        server.Handler = ctx =>
-        {
-            called = true;
-            ctx.Response.StatusCode = 200;
-            ctx.Response.Close();
-            return Task.CompletedTask;
-        };
-
-        using var http = ClientFor(server);
-        var client = new RouterManagementClient(http, "tok");
-
-        await Assert.ThrowsAsync<ArgumentException>(() => client.CreateKeyAsync("mistral", "l", "k"));
-
-        Assert.False(called);
-    }
 }

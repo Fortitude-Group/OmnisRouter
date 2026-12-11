@@ -26,6 +26,11 @@ if (args.Length > 0 && args[0] == "collect")
     Environment.Exit(await OmnisRouter.Api.Collect.ConsoleCollectRunner.RunAsync(args[1..]));
 }
 
+if (OmnisRouter.Api.Cli.ModelsCommand.Handles(args))
+{
+    Environment.Exit(await OmnisRouter.Api.Cli.ModelsCommand.RunAsync(args, Console.Out, Console.Error, Environment.GetEnvironmentVariable));
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Foundation services. Each extension owns its own registrations —
