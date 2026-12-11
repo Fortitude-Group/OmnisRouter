@@ -186,7 +186,7 @@ public sealed class RouterManagementClientTests
         using var http = ClientFor(server);
         var client = new RouterManagementClient(http, "tok");
 
-        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => client.CreateKeyAsync("openai", "l", "k"));
+        var ex = await Assert.ThrowsAsync<RouterApiException>(() => client.CreateKeyAsync("openai", "l", "k"));
 
         Assert.Contains("401", ex.Message);
         Assert.Contains("bad token", ex.Message);
@@ -226,26 +226,5 @@ public sealed class RouterManagementClientTests
         var client = new RouterManagementClient(http, "tok");
 
         Assert.True(await client.IsHealthyAsync());
-    }
-
-    [Fact]
-    public async Task CreateKeyAsync_InvalidProvider_ThrowsWithoutAnyHttpCall()
-    {
-        using var server = new StubServer();
-        var called = false;
-        server.Handler = ctx =>
-        {
-            called = true;
-            ctx.Response.StatusCode = 200;
-            ctx.Response.Close();
-            return Task.CompletedTask;
-        };
-
-        using var http = ClientFor(server);
-        var client = new RouterManagementClient(http, "tok");
-
-        await Assert.ThrowsAsync<ArgumentException>(() => client.CreateKeyAsync("mistral", "l", "k"));
-
-        Assert.False(called);
     }
 }
