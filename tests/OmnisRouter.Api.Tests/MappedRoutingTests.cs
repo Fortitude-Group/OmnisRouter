@@ -440,6 +440,21 @@ public class MappedRoutingTests
     }
 
     [Fact]
+    public async Task A_list_naming_only_unreachable_models_refuses_the_scorer_path_with_nothing_sent()
+    {
+        var fake = new FakeProviders();
+        using var factory = new ScoredFactory(fake);
+        await SeedScorerAsync(factory); // only an OpenAI key, so no Anthropic model is reachable
+        SetPolicy(factory, Lists(["anthropic/claude-haiku-4-5"]));
+
+        var response = await factory.CreateClient().SendAsync(ChatCompletions());
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("no_routable_models", await response.Content.ReadAsStringAsync());
+        Assert.Empty(fake.Hosts);
+    }
+
+    [Fact]
     public async Task A_project_list_alone_still_serves_the_scorer_path()
     {
         var fake = new FakeProviders();

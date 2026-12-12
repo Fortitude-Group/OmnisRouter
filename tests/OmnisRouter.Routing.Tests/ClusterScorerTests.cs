@@ -161,6 +161,32 @@ public class ClusterScorerTests
         Assert.Equal(Cheap, decision.Chosen);
     }
 
+    private sealed class RefuseModelGuard(ModelRef refused) : ICapabilityGuard
+    {
+        public GuardResult Check(ChatRequest request, ModelRef candidate) =>
+            candidate == refused ? GuardResult.Refuse("vision_unsupported", "no vision") : GuardResult.Ok;
+    }
+
+    [Fact]
+    public void Vigil_allowlist_escalates_to_an_allowed_model_even_when_it_cannot_serve_the_request()
+    {
+        var embedder = new DeterministicEmbedder();
+        var model = BuildModel(embedder, "write a python function", "what is the weather");
+        var policy = new ClusterScorerPolicy(
+            embedder, model, new FakePricingBook(), new ClusterScorerOptions { ConfidenceFloor = 0.0 }, new RefuseModelGuard(Cheap));
+
+        // The only allowed model fails the capability guard. The list must still hold: the decision
+        // stays on the allowed model (the handler's guard then refuses it) and never falls back to
+        // the strong default, which the list does not name.
+        var over = new RoutingOverride
+        {
+            AllowedModelKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "openai/gpt-5-mini" },
+        };
+        var decision = policy.Decide(RequestOf("write a python function"), Context(), over);
+
+        Assert.Equal(Cheap, decision.Chosen);
+    }
+
     [Fact]
     public void Decision_is_deterministic_for_same_input()
     {

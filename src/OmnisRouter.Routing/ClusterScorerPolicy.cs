@@ -182,8 +182,10 @@ public sealed class ClusterScorerPolicy(
     /// <summary>
     /// The model to escalate to under an allow-list. The configured strong default when it is allowed
     /// (or no allow-list is active); otherwise the strongest allowed cluster candidate, then the most
-    /// capable allowed model reachable in the pool, and finally the strong default itself so an
-    /// unsatisfiable allow-list still serves the request rather than failing it.
+    /// capable allowed model reachable in the pool, then any allowed model in the pool even if it can't
+    /// serve the request (the caller's capability guard refuses it, so the list still holds). Only when
+    /// no allowed model is in the pool at all does this return the strong default, and the caller must
+    /// refuse that decision rather than serve a model the list never named.
     /// </summary>
     private ModelRef ResolveEscalationTarget(
         ChatRequest request, RoutingContext context, IReadOnlySet<string>? allowed, bool allowlistActive,
@@ -199,15 +201,18 @@ public sealed class ClusterScorerPolicy(
             return strongestAllowed;
         }
 
-        var poolFallback = context.CandidatePool
-            .Where(m => IsAllowed(m, allowed) && guard?.Check(request, m) is not { Allowed: false })
+        var allowedInPool = context.CandidatePool
+            .Where(m => IsAllowed(m, allowed))
             .OrderByDescending(m => pricing.EstimateUsd(m, estInputTokens, estOutputTokens))
-            .FirstOrDefault();
+            .ToList();
 
-        return poolFallback ?? context.StrongDefault;
+        return allowedInPool.FirstOrDefault(m => guard?.Check(request, m) is not { Allowed: false })
+            ?? allowedInPool.FirstOrDefault()
+            ?? context.StrongDefault;
     }
 
-    private static bool IsAllowed(ModelRef model, IReadOnlySet<string>? allowed) =>
+    /// <summary>True when no allow-list is in force or the list names this model.</summary>
+    public static bool IsAllowed(ModelRef model, IReadOnlySet<string>? allowed) =>
         allowed is null || allowed.Contains(ModelKey(model));
 
     private static string ModelKey(ModelRef model) =>

@@ -29,6 +29,9 @@ All notable changes to OmnisRouter are recorded here. The format follows
 ### Changed
 
 - A request for a slot you haven't mapped still goes to the scorer, as before.
+- An OmnisVigil allowed-models list now always holds. If none of the models it names can be
+  reached, the request is refused with `no_routable_models`. It used to fall back to the strong
+  default, which the list might not name.
 
 ## [0.2.0] - unreleased
 
