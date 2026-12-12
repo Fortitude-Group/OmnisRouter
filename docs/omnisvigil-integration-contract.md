@@ -185,6 +185,12 @@ Enforcement (router side, all local, all on the last fetched policy):
   router should accept the field but need not act on it yet.
 - `allowed_models` and `confidence_floor` override the local routing policy where present.
   `allowed_models` is tenant-wide in v1 (see Known gaps).
+- An allow-list always holds (changed 2026-12-12). If no model it names is reachable, for example
+  because no key is set for any of them, the router refuses the request with 503
+  `no_routable_models`. It used to fall back to the strong default even when the list didn't name
+  it. If the allowed models are reachable but none can serve the request (vision, say), the router
+  refuses with the capability error instead. The one exception is reasoning continuity: a signed
+  thinking block still goes back to the model that produced it.
 - `cache_fixes` (004) toggles the byte-mutating cache-hygiene fixes fleet-wide by wire name
   (`line_ending`, `trailing_whitespace`, `tool_ordering`). It is authoritative where present: the
   named set is the enabled set, and a present-but-empty array disables every fix across the fleet.
@@ -265,7 +271,7 @@ Router side (this workstream) — all DONE except where noted:
 5. [done] The policy poller and enforcement: `kill.org` and budget caps (fleet `spent_usd`
    plus local spend) enforced at the request gate, and `allowed_models` and `confidence_floor`
    applied to the routing decision (an allow-list restricts candidates and redirects escalation to
-   an allowed model, fail-open if none is reachable). Fail-safe on the last known policy. Per-team
+   an allowed model, and refuses if none is reachable). Fail-safe on the last known policy. Per-team
    kill stays reserved by mutual agreement.
 6. [done] The `OmnisVigil` config section (disabled by default).
 7. [done] Emit the content-free `cache_waste` block (004), gated off by default until Vigil accepts

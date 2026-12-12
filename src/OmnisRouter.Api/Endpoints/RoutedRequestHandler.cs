@@ -101,7 +101,7 @@ internal static class RoutedRequestHandler
         }
 
         // Allow-lists that are both set but share no model leave nothing allowed. Refuse rather than let
-        // the scorer's unsatisfiable-list fallback serve a model the policy never named.
+        // the scorer route a request no model may serve.
         var routingOverride = BuildRoutingOverride(policyState.Current, tags.Project);
         if (routingOverride?.AllowedModelKeys is { Count: 0 })
         {
@@ -112,6 +112,16 @@ internal static class RoutedRequestHandler
         var keyedProviders = await credentials.ConfiguredProvidersAsync(DefaultTenant, cancellationToken);
         var routingContext = RoutingPipeline.BuildContext(upstreams, defaults, DefaultTenant, keyedProviders, out var upstreamByProvider);
         var decision = policy.Decide(request, routingContext, routingOverride);
+
+        // An allow-list always holds: if no model it names is reachable, refuse rather than serve one
+        // it doesn't. The one exception is reasoning continuity, which returns a signed thinking block
+        // to the model that produced it (the session pin itself never picks a model off the list).
+        if (!ClusterScorerPolicy.IsAllowed(decision.Chosen, routingOverride?.AllowedModelKeys)
+            && decision.Reason != RoutingReason.SessionPinned)
+        {
+            throw new OmnisException(503, "no_routable_models",
+                "None of the models the OmnisVigil allow-list names is reachable (check that a key is set for them).");
+        }
 
         // A thinking block another provider signed (an earlier mapped turn) can't be replayed here.
         request = MappedRequestShaper.StripForeignThinking(request, decision.Chosen.Provider);
