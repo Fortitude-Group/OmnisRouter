@@ -97,6 +97,15 @@ public class ModelsCliKeyAndErrorTests
     }
 
     [Fact]
+    public async Task Test_sends_the_model_given_after_a_space()
+    {
+        var r = await Run(["provider", "test", "ollama", "--model", "qwen3.5:4b", "--token", "t"],
+            new Stub("""{"ok":true,"model":"qwen3.5:4b","latency_ms":5,"error":null}""", System.Net.HttpStatusCode.OK));
+        Assert.Equal(0, r.Code);
+        Assert.Contains("\"model\":\"qwen3.5:4b\"", r.Stub.Calls[0].Body);
+    }
+
+    [Fact]
     public async Task Key_dash_reads_one_line_from_stdin()
     {
         var r = await Run(["provider", "add", "groq", "--key", "-", "--token", "t"], new Stub(Provider, System.Net.HttpStatusCode.Created), stdin: "gsk-secret\nignored\n");
