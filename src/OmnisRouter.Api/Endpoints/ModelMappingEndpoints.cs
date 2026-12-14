@@ -447,11 +447,29 @@ public static class ModelMappingEndpoints
         }
     }
 
-    private static async Task<JsonElement> ReadBodyAsync(HttpContext http, CancellationToken ct, bool allowEmpty = false)
+    internal static async Task<JsonElement> ReadBodyAsync(HttpContext http, CancellationToken ct, bool allowEmpty = false)
     {
-        if (allowEmpty && (http.Request.ContentLength ?? 0) == 0)
+        if (allowEmpty)
         {
-            return JsonDocument.Parse("{}").RootElement.Clone();
+            // A chunked body (the CLI's JsonContent) has no Content-Length, so read it to find out.
+            using var reader = new StreamReader(http.Request.Body);
+            var text = await reader.ReadToEndAsync(ct);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return JsonDocument.Parse("{}").RootElement.Clone();
+            }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(text);
+                return doc.RootElement.ValueKind == JsonValueKind.Object
+                    ? doc.RootElement.Clone()
+                    : throw new OmnisException(400, "invalid_request", "Request body must be a JSON object.");
+            }
+            catch (JsonException)
+            {
+                throw new OmnisException(400, "invalid_request", "Request body is not valid JSON.");
+            }
         }
 
         try

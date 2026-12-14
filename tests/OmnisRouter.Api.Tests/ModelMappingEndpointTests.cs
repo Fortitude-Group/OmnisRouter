@@ -272,6 +272,23 @@ public class ModelMappingEndpointTests
         Assert.Equal("boom", failed.GetProperty("error").GetString());
     }
 
+    [Theory]
+    [InlineData("""{"model":"m1"}""", "m1")]
+    [InlineData("", null)]
+    public async Task An_optional_body_is_read_when_it_arrives_chunked_with_no_content_length(string json, string? model)
+    {
+        // Kestrel gives a chunked request (the CLI's JsonContent) no Content-Length. The in-memory
+        // test server fills one in, so this builds the request by hand.
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        http.Request.Body = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+        http.Request.ContentType = "application/json";
+        Assert.Null(http.Request.ContentLength);
+
+        var body = await OmnisRouter.Api.Endpoints.ModelMappingEndpoints.ReadBodyAsync(http, CancellationToken.None, allowEmpty: true);
+
+        Assert.Equal(model, body.TryGetProperty("model", out var m) ? m.GetString() : null);
+    }
+
     [Fact]
     public async Task A_slot_named_twice_is_rejected_and_the_previous_map_survives()
     {
