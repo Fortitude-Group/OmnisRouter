@@ -299,29 +299,41 @@ internal static class ModelsCommand
         return [.. kept];
     }
 
+    /// <summary>
+    /// The names to try when starting Claude Code. The native installer puts claude.exe on the
+    /// PATH, which "claude" finds. An npm install only has claude.cmd, which Windows won't find
+    /// without the extension, so that's the fallback.
+    /// </summary>
+    internal static string[] ClaudeExecutables(bool isWindows) => isWindows ? ["claude", "claude.cmd"] : ["claude"];
+
     private static int RunClaude(string url, string token, string[] claudeArgs, TextWriter error)
     {
-        var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? "claude.cmd" : "claude") { UseShellExecute = false };
-        foreach (var arg in claudeArgs)
+        foreach (var executable in ClaudeExecutables(OperatingSystem.IsWindows()))
         {
-            start.ArgumentList.Add(arg);
+            var start = new ProcessStartInfo(executable) { UseShellExecute = false };
+            foreach (var arg in claudeArgs)
+            {
+                start.ArgumentList.Add(arg);
+            }
+
+            start.Environment["ANTHROPIC_BASE_URL"] = url;
+            start.Environment["ANTHROPIC_AUTH_TOKEN"] = token;
+            start.Environment.Remove("ANTHROPIC_API_KEY");
+
+            try
+            {
+                using var process = Process.Start(start)!;
+                process.WaitForExit();
+                return process.ExitCode;
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                // Not found under this name, try the next one.
+            }
         }
 
-        start.Environment["ANTHROPIC_BASE_URL"] = url;
-        start.Environment["ANTHROPIC_AUTH_TOKEN"] = token;
-        start.Environment.Remove("ANTHROPIC_API_KEY");
-
-        try
-        {
-            using var process = Process.Start(start)!;
-            process.WaitForExit();
-            return process.ExitCode;
-        }
-        catch (System.ComponentModel.Win32Exception)
-        {
-            error.WriteLine("Couldn't start Claude Code. Is it installed and on your PATH?");
-            return 1;
-        }
+        error.WriteLine("Couldn't start Claude Code. Is it installed and on your PATH?");
+        return 1;
     }
 
     private static int UsageError(TextWriter error)
