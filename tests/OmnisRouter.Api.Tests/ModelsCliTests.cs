@@ -59,6 +59,13 @@ public class ModelsCliTests
         var kept = ModelsCommand.ClaudeArguments(["claude", "--url", "http://x", "-p", "hi", "--token", "secret", "--model", "opus"]);
         Assert.Equal(["-p", "hi", "--model", "opus"], kept);
     }
+
+    [Fact]
+    public void Claude_launch_tries_the_native_exe_before_the_npm_shim_on_windows()
+    {
+        Assert.Equal(["claude", "claude.cmd"], ModelsCommand.ClaudeExecutables(isWindows: true));
+        Assert.Equal(["claude"], ModelsCommand.ClaudeExecutables(isWindows: false));
+    }
 }
 
 public class ModelsCliKeyAndErrorTests
