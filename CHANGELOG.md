@@ -4,6 +4,13 @@ All notable changes to OmnisRouter are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.1] - 2026-12-15
+
+### Fixed
+
+- The container image builds again. 1.4.0's image failed to build because two projects the router
+  now depends on weren't copied in before the package restore, so no 1.4.0 image was published.
+
 ## [1.4.0] - 2026-12-15
 
 ### Added
