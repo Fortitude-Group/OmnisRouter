@@ -36,6 +36,8 @@ COPY src/OmnisRouter.Store.Migrations.Npgsql/OmnisRouter.Store.Migrations.Npgsql
 COPY src/OmnisRouter.Telemetry/OmnisRouter.Telemetry.csproj src/OmnisRouter.Telemetry/
 COPY src/OmnisRouter.Upstream/OmnisRouter.Upstream.csproj src/OmnisRouter.Upstream/
 COPY src/OmnisRouter.Collect/OmnisRouter.Collect.csproj src/OmnisRouter.Collect/
+COPY src/OmnisRouter.LocalProxy/OmnisRouter.LocalProxy.csproj src/OmnisRouter.LocalProxy/
+COPY src/OmnisRouter.ClientLink/OmnisRouter.ClientLink.csproj src/OmnisRouter.ClientLink/
 RUN dotnet restore src/OmnisRouter.Api/OmnisRouter.Api.csproj
 
 # Now bring in the rest of the source and publish.
