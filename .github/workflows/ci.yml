@@ -46,3 +46,26 @@ jobs:
 
       - name: Build the Windows tray (Release, warnings are errors)
         run: dotnet build src/OmnisRouter.Tray/OmnisRouter.Tray.csproj -c Release
+
+  # Builds the self-host image the release publishes, then starts it and waits for /health.
+  # The Dockerfile copies a hand-kept list of csproj files before restore, so a new project
+  # reference breaks the image without breaking the solution build (that's how 1.4.0's image
+  # failed). This catches it on the push, not on release day. Nothing is pushed to GHCR here.
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -f deploy/Dockerfile -t omnisrouter:ci .
+
+      - name: Start it and wait for /health
+        run: |
+          docker run -d --name omnisrouter-ci -p 8080:8080 omnisrouter:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/health; then echo; echo "healthy after ${i}s"; exit 0; fi
+            sleep 2
+          done
+          echo "the container never answered /health" >&2
+          docker logs omnisrouter-ci
+          exit 1
