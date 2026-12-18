@@ -255,8 +255,9 @@ and `chosen_provider` widens from the four built-in names to any lowercase slug,
 model can sit on a provider the user added.
 
 Vigil's schema is closed, so the router holds mapped records back, and sends none of the new fields,
-until `OmnisVigil:EmitMappedReceipts` is switched on. It stays off until Vigil accepts them. While it
-is off, mapped receipts stay in the local log only and the push cursor moves past them.
+while `OmnisVigil:EmitMappedReceipts` is off. Vigil has accepted them since 18 Dec 2026, so from
+router 1.4.2 the setting is on by default. When it is off, mapped receipts stay in the local log only
+and the push cursor moves past them.
 
 ## Work items this contract creates
 

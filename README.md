@@ -158,11 +158,11 @@ What to expect:
 - Every mapped receipt says `mapped`, what the request cost, and what it saved against the Claude model
   asked for. Those mapped savings are an estimate against a list price. They're never counted as
   measured savings, here or in the OmnisVigil totals.
-- Mapped receipts stay in the local log. They aren't sent to OmnisVigil until you turn on
-  `OmnisVigil:EmitMappedReceipts`, which is off by default.
-- Mapped spend counts towards your local spend, but OmnisVigil budget caps don't see mapped receipts
+- Mapped receipts go to OmnisVigil along with everything else. Set `OmnisVigil:EmitMappedReceipts`
+  to false to keep them in the local log only.
+- Mapped spend counts towards your local spend. OmnisVigil budget caps don't see mapped receipts
   while `EmitMappedReceipts` is off.
-- Receipts held back while that setting is off aren't sent later when you turn it on.
+- Receipts held back while that setting is off aren't sent later when you turn it back on.
 - If OmnisVigil gives you an allowed-models list, slot chains are held to it, and providers you added
   yourself need to be listed explicitly. If the organisation list and the project list share no
   model, every model is refused.

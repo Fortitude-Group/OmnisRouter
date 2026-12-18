@@ -82,6 +82,12 @@ public class MappedReceiptGateTests
     }
 
     [Fact]
+    public void Mapped_receipts_are_emitted_by_default()
+    {
+        Assert.True(new OmnisVigilOptions().EmitMappedReceipts);
+    }
+
+    [Fact]
     public async Task Pusher_skips_mapped_rows_posts_nothing_and_still_advances_the_cursor()
     {
         using var factory = new OmnisApiFactory();

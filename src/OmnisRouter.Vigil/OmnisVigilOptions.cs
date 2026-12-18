@@ -39,11 +39,12 @@ public sealed class OmnisVigilOptions
     public bool EmitCacheWaste { get; set; }
 
     /// <summary>
-    /// Push mapped receipts (slot-mapped models) and their extra fields. Off until OmnisVigil accepts
-    /// selection, requested_model, mapped_saving_usd, the slot_mapped reason and non-built-in
-    /// chosen_provider values. While off, mapped receipts stay in the local log only.
+    /// Push mapped receipts (slot-mapped models) and their extra fields. On by default since 1.4.2,
+    /// because OmnisVigil accepts selection, requested_model, mapped_saving_usd, the slot_mapped reason
+    /// and any chosen_provider slug (live 18 Dec 2026). Set false to keep mapped receipts in the local
+    /// log only, for a control plane older than that.
     /// </summary>
-    public bool EmitMappedReceipts { get; set; }
+    public bool EmitMappedReceipts { get; set; } = true;
 
     /// <summary>
     /// Log one line at startup pointing at OmnisVigil while the integration isn't connected. On by
