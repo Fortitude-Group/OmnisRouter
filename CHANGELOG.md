@@ -4,6 +4,14 @@ All notable changes to OmnisRouter are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.2] - 2026-12-18
+
+### Changed
+
+- Mapped receipts now go to OmnisVigil by default. OmnisVigil accepts them, so
+  `OmnisVigil:EmitMappedReceipts` is on unless you set it to false. Mapped receipts from before the
+  update were passed over while it was off and aren't sent now.
+
 ## [1.4.1] - 2026-12-15
 
 ### Fixed
